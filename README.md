@@ -74,7 +74,7 @@ PhoneLane also checks whether a phone-routed site works on Wi-Fi again. When the
 
 You need:
 
-- A laptop with **Python 3.10 or newer** (macOS, or Windows 10/11).
+- A laptop with Python installed: **3.9 or newer** on macOS, **3.10 or newer** on Windows 10/11.
 - An **Android phone**, Android 10 or newer, with mobile data on. (An iPhone cannot run the app, but an iPhone user can borrow a friend's Android phone.)
 
 ### 1. Get the laptop part

@@ -1,0 +1,24 @@
+# build output and the local signing key (never publish the key: it signs app updates)
+build/
+*.keystore
+*.apk
+*.zip
+# caches
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.complexipy_cache/
+.DS_Store
+# internal working notes
+AUDIT*.md
+BATCH*.md
+BRIEF.md
+FEATURES.md
+FINISH3.md
+FIXES.md
+FIXWIN.md
+MULTI.md
+ROUND*.md
+TIDY.md
+UI.md
+WIN.md

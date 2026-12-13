@@ -1,0 +1,500 @@
+"""Controller for PhoneLane pairing, settings, PAC, reconnect, and lifecycle."""
+
+from __future__ import annotations
+
+import json
+import secrets
+import threading
+import time
+import urllib.error
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import phone_client
+import state_store
+from event_log import EventLog
+from relay import DEFAULT_RELAY_PORT, RelayPolicyHooks, RelayTarget
+from traffic_rules import DEFAULT_RESET_TIME_MINS, DEFAULT_RESTORE_DELAY_SECS
+from traffic_store import TrafficPolicyManager
+
+DEFAULT_PORT = 8766
+MAX_KNOWN_IPS = 5
+_STATUS_ERRORS = (urllib.error.URLError, OSError, ValueError, TypeError)
+
+
+class PhoneLaneController:
+    """Thread-safe controller for pairing, settings toggling, PAC, and reconnect."""
+
+    def __init__(
+        self,
+        port: int = DEFAULT_PORT,
+        settings_path: Path | None = None,
+        state_dir: Path | None = None,
+        apk_path: Path | None = None,
+        status_fetcher: Callable[..., dict[str, Any]] | None = None,
+        relay_port: int = DEFAULT_RELAY_PORT,
+    ) -> None:
+        self.port = port
+        self.relay_port = relay_port
+        self.settings_path = settings_path or state_store.get_settings_path()
+        self.state_dir = state_dir or state_store.get_state_dir()
+        self.state_path = self.state_dir / "state.json"
+        self.apk_path = apk_path or (Path(__file__).resolve().parent.parent / "build" / "phonelane.apk")
+        self.status_fetcher = status_fetcher or phone_client.fetch_phone_status
+        self.test_runner: Callable[..., dict[str, Any]] = phone_client.test_anthropic_via_phone
+        self.gateway_finder: Callable[[], str | None] = phone_client.get_default_gateway
+        self.bonjour_finder: Callable[[], list[tuple[str, int]]] = phone_client.discover_bonjour_phones
+        self.unauth_prober: Callable[..., bool] = phone_client.probe_phone_unauth
+        self.direct_prober: Callable[[str, int], tuple[bool, str]] = phone_client.probe_direct_tls
+        self.config_pusher: Callable[..., dict[str, Any]] = phone_client.push_phone_config
+        self.lan_ip_getter: Callable[[], str] = lambda: ""
+        self.clock: Callable[[], float] = time.time
+        self.on_auto_exit: Callable[[], None] | None = None
+        self.csrf_token = secrets.token_urlsafe(24)
+        self.boot_id = secrets.token_urlsafe(12)
+        self.lock = threading.Lock()
+        self._tick_lock = threading.Lock()
+        self.last_ok_time: float | None = None
+        self.last_tick_time: float | None = None
+        self.qr_png_bytes: bytes | None = None
+        self.qr_url = ""
+        self.should_quit = False
+        self.should_restart = False
+
+        self.state = self._load_or_init_state()
+        self.event_log = EventLog(self.state_dir / "events.log", self._now)
+        self.traffic = TrafficPolicyManager(self.lock, self.state, self.state_path, self._now)
+        self.traffic.on_hosts_changed = self.push_config_best_effort
+        self.traffic.on_event = self.event_log.record
+        if (
+            self.state.get("active")
+            or isinstance(self.state.get("settings_backup"), dict)
+            or isinstance(self.state.get("mac_backup"), dict)
+        ):
+            self._restore_settings(clear_wanted=False, reason="Recovered from an unexpected exit; settings restored.")
+        if self._should_auto_enable_at_start():
+            self.state["wanted_on"] = True
+            state_store.save_json_dict(self.state_path, self.state)
+
+    def _should_auto_enable_at_start(self) -> bool:
+        return bool(
+            self.state.get("phone_ip")
+            and self.state.get("cert_fp")
+            and not self.state.get("last_action_off", False)
+        )
+
+    def _load_or_init_state(self) -> dict[str, Any]:
+        try:
+            loaded = state_store.load_json_dict(self.state_path)
+        except (json.JSONDecodeError, ValueError, TypeError):
+            loaded = {}
+        if not loaded.get("token"):
+            loaded["token"] = secrets.token_urlsafe(24)
+        defaults = {
+            "phone_ip": "", "proxy_port": 8765, "cert_fp": "",
+            "active": False, "wanted_on": False, "last_action_off": False,
+            "browser_proxy": False, "auto_restored_msg": "", "known_ips": [],
+        }
+        for k, v in defaults.items():
+            loaded.setdefault(k, v)
+        TrafficPolicyManager.init_state_defaults(loaded, self.clock())
+        state_store.save_json_dict(self.state_path, loaded)
+        return loaded
+
+    @property
+    def token(self) -> str:
+        return str(self.state["token"])
+
+    def _relay_url(self) -> str:
+        return f"http://127.0.0.1:{self.relay_port}"
+
+    def get_relay_target(self) -> RelayTarget:
+        with self.lock:
+            return RelayTarget(
+                active=bool(self.state.get("active", False)),
+                phone_ip=str(self.state.get("phone_ip", "")),
+                proxy_port=int(self.state.get("proxy_port", 8765)),
+                cert_fp=str(self.state.get("cert_fp", "")),
+                token=self.token,
+            )
+
+    def _now(self) -> float:
+        return self.clock()
+
+    def _probe_direct(self, host: str, port: int) -> tuple[bool, str]:
+        return self.direct_prober(host, port)
+
+    def get_relay_policy_hooks(self, sync_probe: bool = False) -> RelayPolicyHooks:
+        return self.traffic.make_relay_hooks(direct_prober=self._probe_direct, sync_probe=sync_probe)
+
+    def _phone_conn_fields_locked(self) -> tuple[str, int, str, str]:
+        return (
+            str(self.state.get("phone_ip", "")),
+            int(self.state.get("proxy_port", 8765)),
+            str(self.state.get("cert_fp", "")),
+            self.token,
+        )
+
+    def push_config_best_effort(self) -> None:
+        with self.lock:
+            phone_ip, proxy_port, cert_fp, token = self._phone_conn_fields_locked()
+            reset_sec = int(self.state.get("reset_time_min", DEFAULT_RESET_TIME_MINS)) * 60
+        if not (phone_ip and cert_fp):
+            return
+        hosts = self.traffic.ticked_custom_hosts()
+        try:
+            self.config_pusher(phone_ip, proxy_port, token, cert_fp, reset_sec, hosts)
+        except _STATUS_ERRORS:
+            return
+
+    def update_timings(self, restore_delay_s: Any, reset_time_min: Any) -> None:
+        self.traffic.update_timings(restore_delay_s, reset_time_min)
+
+    def _call_status(self, phone_ip: str, proxy_port: int, token: str, cert_fp: str) -> dict[str, Any]:
+        if phone_client.accepts_fp_arg(self.status_fetcher, 4):
+            return self.status_fetcher(phone_ip, proxy_port, token, cert_fp)
+        return self.status_fetcher(phone_ip, proxy_port, token)
+
+    def _call_probe(self, phone_ip: str, proxy_port: int, cert_fp: str) -> bool:
+        if phone_client.accepts_fp_arg(self.unauth_prober, 3):
+            return self.unauth_prober(phone_ip, proxy_port, cert_fp)
+        return self.unauth_prober(phone_ip, proxy_port)
+
+    def _record_known_ip_locked(self, phone_ip: str) -> None:
+        if not phone_ip:
+            return
+        raw = self.state.get("known_ips")
+        ips = [str(ip) for ip in raw] if isinstance(raw, list) else []
+        updated = [phone_ip, *(ip for ip in ips if ip != phone_ip)]
+        self.state["known_ips"] = updated[:MAX_KNOWN_IPS]
+
+    def _apply_on_locked(self, phone_ip: str, proxy_port: int, browser_proxy: bool) -> None:
+        proxy_url = self._relay_url()
+        already_active = bool(self.state.get("active", False))
+        existing_backup = self.state.get("settings_backup")
+        if already_active and isinstance(existing_backup, dict):
+            state_store.apply_claude_settings(self.settings_path, proxy_url)
+            settings_backup = existing_backup
+        else:
+            settings_backup = state_store.apply_claude_settings(self.settings_path, proxy_url)
+
+        mac_backup = self._sync_mac_autoproxy_locked(browser_proxy)
+        self.state["phone_ip"] = phone_ip
+        self.state["proxy_port"] = proxy_port
+        self.state["active"] = True
+        self.state["wanted_on"] = True
+        self.state["last_action_off"] = False
+        self.state["browser_proxy"] = browser_proxy
+        self.state["settings_backup"] = settings_backup
+        self.state["mac_backup"] = mac_backup
+        self.state["auto_restored_msg"] = ""
+        self._record_known_ip_locked(phone_ip)
+        state_store.save_json_dict(self.state_path, self.state)
+
+    def _sync_mac_autoproxy_locked(self, browser_proxy: bool) -> dict[str, Any] | None:
+        existing = self.state.get("mac_backup")
+        if browser_proxy:
+            if isinstance(existing, dict):
+                return existing
+            return state_store.apply_mac_autoproxy(f"http://127.0.0.1:{self.port}/proxy.pac")
+        if isinstance(existing, dict):
+            state_store.restore_mac_autoproxy(existing)
+        return None
+
+    def _restore_settings(self, clear_wanted: bool, reason: str = "") -> None:
+        had_backup = False
+        with self.lock:
+            settings_backup = self.state.get("settings_backup")
+            if isinstance(settings_backup, dict):
+                state_store.restore_claude_settings(self.settings_path, settings_backup)
+                had_backup = True
+            mac_backup = self.state.get("mac_backup")
+            if isinstance(mac_backup, dict):
+                state_store.restore_mac_autoproxy(mac_backup)
+                had_backup = True
+            self.state["active"] = False
+            if clear_wanted:
+                self.state["wanted_on"] = False
+                self.state["auto_restored_msg"] = ""
+                self.last_ok_time = None
+            if reason:
+                self.state["auto_restored_msg"] = reason
+            self.state.pop("settings_backup", None)
+            self.state.pop("mac_backup", None)
+            state_store.save_json_dict(self.state_path, self.state)
+        if had_backup:
+            self.event_log.record("settings restored")
+
+    def pair_phone(self, phone_ip: str, proxy_port: int, cert_fp: str = "") -> None:
+        with self.lock:
+            port = int(proxy_port)
+            prev_ip = str(self.state.get("phone_ip", ""))
+            prev_port = int(self.state.get("proxy_port", 8765))
+            self.state["phone_ip"] = phone_ip
+            self.state["proxy_port"] = port
+            if cert_fp:
+                self.state["cert_fp"] = cert_fp.lower()
+            self._record_known_ip_locked(phone_ip)
+            if self.state.get("active"):
+                state_store.apply_claude_settings(self.settings_path, self._relay_url())
+            else:
+                self.state["last_action_off"] = False
+                self.state["wanted_on"] = True
+            state_store.save_json_dict(self.state_path, self.state)
+        if prev_ip and (prev_ip != phone_ip or prev_port != port):
+            self.event_log.record("address change", f"{phone_ip}:{port}")
+        else:
+            self.event_log.record("phone found", f"{phone_ip}:{port}")
+
+    def _query_phone_status(
+        self, phone_ip: str, proxy_port: int, token: str, cert_fp: str
+    ) -> tuple[dict[str, Any], str, int, int]:
+        if not phone_ip:
+            return {"ok": False, "error": "Not paired yet"}, "", 0, 0
+        try:
+            raw = self._call_status(phone_ip, proxy_port, token, cert_fp)
+        except phone_client.PhoneAuthError as exc:
+            return {"ok": False, "error": str(exc), "refused_reason": "removed"}, "removed", 0, 0
+        except _STATUS_ERRORS as exc:
+            return {"ok": False, "error": str(exc)}, "", 0, 0
+        refused = "limit" if raw.get("limitReached") else ""
+        used = int(raw.get("laptopBytesToday", 0) or 0)
+        limit = int(raw.get("laptopLimitBytes", 0) or 0)
+        return {"ok": True, **raw}, refused, used, limit
+
+    def get_status_snapshot(self) -> dict[str, Any]:
+        with self.lock:
+            phone_ip, proxy_port, cert_fp, token = self._phone_conn_fields_locked()
+            active = bool(self.state.get("active", False))
+            wanted_on = bool(self.state.get("wanted_on", False))
+            browser_proxy = bool(self.state.get("browser_proxy", False))
+            msg = str(self.state.get("auto_restored_msg", ""))
+
+        phone_status, refused_reason, laptop_bytes, laptop_limit = self._query_phone_status(
+            phone_ip, proxy_port, token, cert_fp
+        )
+        return {
+            "active": active, "wanted_on": wanted_on, "browser_proxy": browser_proxy,
+            "phone_ip": phone_ip, "proxy_port": proxy_port, "relay_port": self.relay_port,
+            "paired": bool(phone_ip), "auto_restored_msg": msg, "phone_status": phone_status,
+            "refused_reason": refused_reason, "laptop_bytes_today": laptop_bytes,
+            "laptop_limit_bytes": laptop_limit, "boot_id": self.boot_id,
+            "events": self.event_log.tail(), **self.traffic.status_fields(),
+        }
+
+    def turn_on(self, browser_proxy: bool) -> None:
+        with self.lock:
+            phone_ip, proxy_port, cert_fp, token = self._phone_conn_fields_locked()
+        if not phone_ip:
+            raise RuntimeError("No phone paired yet.")
+        try:
+            self._call_status(phone_ip, proxy_port, token, cert_fp)
+        except phone_client.PhoneAuthError as exc:
+            msg = "Phone refused this laptop (removed on phone). Re-scan the QR code to pair again."
+            raise RuntimeError(msg) from exc
+        except _STATUS_ERRORS as exc:
+            raise RuntimeError(f"Phone did not answer /status: {exc}") from exc
+
+        with self.lock:
+            was_active = bool(self.state.get("active", False))
+            self._apply_on_locked(phone_ip, proxy_port, browser_proxy)
+            self.last_ok_time = self.clock()
+        if not was_active:
+            self.event_log.record("on", "browser" if browser_proxy else "claude")
+        self.push_config_best_effort()
+
+    def turn_off(self, reason: str = "") -> None:
+        with self.lock:
+            self.state["last_action_off"] = True
+        self._restore_settings(clear_wanted=True, reason=reason)
+        self.event_log.record("off")
+
+    def request_quit(self) -> None:
+        with self.lock:
+            self.state["last_action_off"] = True
+        self._restore_settings(clear_wanted=True)
+        self.event_log.record("exit", "quit")
+        self.should_quit = True
+
+    def request_restart(self) -> None:
+        self._restore_settings(clear_wanted=False)
+        self.should_restart = True
+
+    def shutdown_restore(self) -> None:
+        self._restore_settings(clear_wanted=False)
+
+    def run_test(self) -> dict[str, Any]:
+        with self.lock:
+            phone_ip, proxy_port, cert_fp, token = self._phone_conn_fields_locked()
+        if not phone_ip:
+            raise RuntimeError("No phone paired yet.")
+        if phone_client.accepts_fp_arg(self.test_runner, 4):
+            return self.test_runner(phone_ip, proxy_port, token, cert_fp)
+        return self.test_runner(phone_ip, proxy_port, token)
+
+    def build_pac(self) -> str:
+        with self.lock:
+            active = bool(self.state.get("active", False))
+            phone_ip = str(self.state.get("phone_ip", ""))
+            browser_proxy = bool(self.state.get("browser_proxy", False))
+        if not active or not phone_ip or not browser_proxy:
+            return 'function FindProxyForURL(url, host) { return "DIRECT"; }\n'
+        return (
+            "function FindProxyForURL(url, host) {\n"
+            '  if (isPlainHostName(host) || host === "localhost" || host === "::1" || shExpMatch(host, "127.*")) {\n'
+            '    return "DIRECT";\n  }\n'
+            f'  return "PROXY 127.0.0.1:{self.relay_port}; DIRECT";\n}}\n'
+        )
+
+    def _find_new_phone(
+        self, current_ip: str, default_port: int, known_ips: list[str], token: str, cert_fp: str
+    ) -> tuple[str, int] | None:
+        candidates = phone_client.collect_phone_candidates(
+            current_ip, default_port, known_ips, self.gateway_finder(), self.bonjour_finder()
+        )
+        for cand_ip, cand_port in candidates:
+            if not self._call_probe(cand_ip, cand_port, cert_fp):
+                continue
+            try:
+                self._call_status(cand_ip, cand_port, token, cert_fp)
+                return (cand_ip, cand_port)
+            except _STATUS_ERRORS:
+                continue
+        return None
+
+    def _handle_found_phone(
+        self, found_ip: str, found_port: int, current: float, browser_proxy: bool,
+        status: dict[str, Any] | None = None,
+    ) -> None:
+        activated = False
+        addr_changed = False
+        with self.lock:
+            if not self.state.get("wanted_on", False) or self.should_quit or self.should_restart:
+                return
+            was_active = bool(self.state.get("active", False))
+            prev_ip = str(self.state.get("phone_ip", ""))
+            prev_port = int(self.state.get("proxy_port", 8765))
+            addr_changed = bool(prev_ip and (prev_ip != found_ip or prev_port != found_port))
+            self.last_ok_time = current
+            if not was_active:
+                self._apply_on_locked(found_ip, found_port, browser_proxy)
+                activated = True
+            else:
+                self.state["phone_ip"] = found_ip
+                self.state["proxy_port"] = found_port
+                self._record_known_ip_locked(found_ip)
+                expected_url = self._relay_url()
+                if not state_store.settings_has_proxy(self.settings_path, expected_url):
+                    state_store.apply_claude_settings(self.settings_path, expected_url)
+                state_store.save_json_dict(self.state_path, self.state)
+        if addr_changed:
+            self.event_log.record("address change", f"{found_ip}:{found_port}")
+        if activated:
+            self.event_log.record("phone found", f"{found_ip}:{found_port}")
+            self.event_log.record("on", "auto")
+        self._resend_list_if_phone_lost_it(status)
+
+    def _resend_list_if_phone_lost_it(self, status: dict[str, Any] | None) -> None:
+        # The phone forgets the list when its app restarts. Send it again only
+        # when it reports a different count (saves the phone's battery).
+        if status is None or status.get("customHostCount") != len(self.traffic.ticked_custom_hosts()):
+            self.push_config_best_effort()
+
+    def watchdog_tick(self, now: float | None = None) -> None:
+        if not self._tick_lock.acquire(blocking=False):
+            return
+        try:
+            self._run_watchdog_tick(self.clock() if now is None else now)
+        finally:
+            self._tick_lock.release()
+
+    def _try_saved_phone(
+        self, phone_ip: str, proxy_port: int, token: str, cert_fp: str, current: float, browser_proxy: bool
+    ) -> bool:
+        if not phone_ip:
+            return False
+        try:
+            status = self._call_status(phone_ip, proxy_port, token, cert_fp)
+        except _STATUS_ERRORS:
+            return False
+        self._handle_found_phone(phone_ip, proxy_port, current, browser_proxy, status)
+        return True
+
+    def _exit_after_timeout(self, message: str) -> None:
+        self._restore_settings(clear_wanted=True, reason=message)
+        self.event_log.record("exit", "timeout")
+        self.should_quit = True
+        if self.on_auto_exit is not None:
+            self.on_auto_exit()
+
+    def _run_watchdog_tick(self, current: float) -> None:
+        with self.lock:
+            wanted_on = bool(self.state.get("wanted_on", False))
+            active = bool(self.state.get("active", False))
+            reset_secs = float(self.state.get("reset_time_min", DEFAULT_RESET_TIME_MINS)) * 60.0
+            if not wanted_on and not active:
+                self.last_ok_time = None
+                self.last_tick_time = current
+                return
+            slept_too_long = (
+                self.last_tick_time is not None
+                and (current - self.last_tick_time) >= reset_secs
+            )
+            self.last_tick_time = current
+            phone_ip, proxy_port, cert_fp, token = self._phone_conn_fields_locked()
+            browser_proxy = bool(self.state.get("browser_proxy", False))
+            known_ips = [str(ip) for ip in self.state.get("known_ips", [])]
+
+        if slept_too_long:
+            mins = int(reset_secs // 60)
+            msg = f"PhoneLane stopped: Mac slept for over {mins} minutes without the phone; settings restored."
+            self._exit_after_timeout(msg)
+            return
+        self.traffic.probe_campus_hosts_if_needed((self.lan_ip_getter(), self.gateway_finder()), self.direct_prober)
+        if self._try_saved_phone(phone_ip, proxy_port, token, cert_fp, current, browser_proxy):
+            return
+        if wanted_on:
+            found = self._find_new_phone(phone_ip, proxy_port, known_ips, token, cert_fp)
+            if found is not None:
+                self._handle_found_phone(found[0], found[1], current, browser_proxy)
+                return
+        self._handle_unreachable_tick(current)
+
+    def _handle_unreachable_tick(self, current: float) -> None:
+        action = ""
+        with self.lock:
+            wanted_on = bool(self.state.get("wanted_on", False))
+            active = bool(self.state.get("active", False))
+            if not wanted_on and not active:
+                return
+            if self.last_ok_time is None or current < self.last_ok_time:
+                self.last_ok_time = current
+            elapsed = current - self.last_ok_time
+            restore_secs = float(self.state.get("restore_delay_s", DEFAULT_RESTORE_DELAY_SECS))
+            reset_mins = int(self.state.get("reset_time_min", DEFAULT_RESET_TIME_MINS))
+            if elapsed >= reset_mins * 60.0:
+                action = "exit"
+            elif active and elapsed >= restore_secs:
+                action = "restore"
+
+        if action == "exit":
+            self.event_log.record("phone lost", f"{reset_mins}m")
+            self._exit_after_timeout(
+                f"PhoneLane stopped: phone unreachable for {reset_mins} minutes; settings restored."
+            )
+        elif action == "restore":
+            self.event_log.record("phone lost", f"{int(restore_secs)}s")
+            msg = (
+                f"Waiting for phone — stopped answering for {int(restore_secs)} seconds; "
+                "settings restored automatically."
+            )
+            self._restore_settings(clear_wanted=False, reason=msg)
+
+    def generate_qr(self, lan_ip: str) -> None:
+        swift_script = Path(__file__).resolve().parent / "qr.swift"
+        url = f"http://{lan_ip}:{self.port}/p#k={self.token}"
+        if url == self.qr_url and self.qr_png_bytes is not None:
+            return
+        self.qr_url = url
+        self.qr_png_bytes = state_store.render_qr_png(swift_script, url, self.state_dir / "qr.png")

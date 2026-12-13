@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Simple phone outline + upward lane arrow inside 66dp safe zone -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M42,26h24c2.2,0 4,1.8 4,4v48c0,2.2 -1.8,4 -4,4H42c-2.2,0 -4,-1.8 -4,-4V30c0,-2.2 1.8,-4 4,-4zM43,34v38h22V34H43z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,40l9,10h-5.5v14h-7V50H45l9,-10z" />
+</vector>

@@ -186,7 +186,7 @@ Then run `python3 mac/phonelane.py` (it works on Windows too, despite the folder
 
 ## Status
 
-Version 1.1. In daily use on macOS with a Pixel. Not yet tried on a real Windows machine or other phone brands. Bug reports are welcome.
+Version 1.1.1. In daily use on macOS with a Pixel. Not yet tried on a real Windows machine or other phone brands. Bug reports are welcome.
 
 ## Licence
 

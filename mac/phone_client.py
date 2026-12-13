@@ -299,19 +299,19 @@ def get_default_gateway(timeout: float = 2.0) -> str | None:
     return platform_support.get_default_gateway(timeout=timeout)
 
 
-def _read_proc_lines(proc: subprocess.Popen[str], stop_marker: str) -> list[str]:
+def _read_proc_lines(proc: subprocess.Popen[str], stop_marker: str | None) -> list[str]:
     lines: list[str] = []
     if proc.stdout is None:
         return lines
     for line in proc.stdout:
         lines.append(line)
-        if stop_marker in line:
+        if stop_marker and stop_marker in line:
             proc.kill()
             break
     return lines
 
 
-def _run_dns_sd_lines(args: list[str], timeout: float, stop_marker: str) -> list[str]:
+def _run_dns_sd_lines(args: list[str], timeout: float, stop_marker: str | None) -> list[str]:
     try:
         proc = subprocess.Popen(
             ["dns-sd", *args],
@@ -388,7 +388,7 @@ def discover_bonjour_phones(timeout: float = 2.0) -> list[tuple[str, int]]:
     browse_lines = _run_dns_sd_lines(
         ["-B", "_phonelane._tcp", "local."],
         timeout=timeout,
-        stop_marker=" Add ",
+        stop_marker=None,  # listen for the whole timeout: other phones may answer later
     )
     found: list[tuple[str, int]] = []
     for instance in _parse_browse_instances(browse_lines):

@@ -324,6 +324,14 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             ctrl.request_restart()
             self.server.request_shutdown()
             return {"ok": True}
+        if path == "/api/update/check":
+            return ctrl.check_for_updates()
+        if path == "/api/update/apply":
+            res = ctrl.apply_update()
+            if res.get("updated"):
+                ctrl.request_restart()
+                self.server.request_shutdown()
+            return res
         return self._dispatch_traffic_post(ctrl, path, body)
 
     def _dispatch_traffic_post(
@@ -391,29 +399,17 @@ def _start_watchdog(ctrl: PhoneLaneController, stop_event: threading.Event) -> t
     return t
 
 
-def _bind_servers(
-    ctrl: PhoneLaneController, port: int, relay_port: int, lan_ip: str
-) -> tuple[PhoneLaneServer, RelayServer]:
+def _bind_servers(ctrl: PhoneLaneController, port: int, relay_port: int, lan_ip: str) -> tuple[PhoneLaneServer, RelayServer]:
     try:
-        relay_server = RelayServer(
-            ("127.0.0.1", relay_port), ctrl.get_relay_target, ctrl.get_relay_policy_hooks()
-        )
+        relay_server = RelayServer(("127.0.0.1", relay_port), ctrl.get_relay_target, ctrl.get_relay_policy_hooks())
     except OSError as exc:
-        print(
-            f"Error: relay port 127.0.0.1:{relay_port} is already in use ({exc}). "
-            "Close the other program or set PHONELANE_RELAY_PORT.",
-            file=sys.stderr,
-        )
+        print(f"Error: relay port 127.0.0.1:{relay_port} in use ({exc}). Set PHONELANE_RELAY_PORT.", file=sys.stderr)
         sys.exit(1)
     try:
         server = PhoneLaneServer(("0.0.0.0", port), ctrl, lan_ip)
     except OSError as exc:
         relay_server.server_close()
-        print(
-            f"Error: port {port} is already in use ({exc}). "
-            "Close the other program or set PHONELANE_PORT.",
-            file=sys.stderr,
-        )
+        print(f"Error: port {port} in use ({exc}). Set PHONELANE_PORT.", file=sys.stderr)
         sys.exit(1)
     return server, relay_server
 
@@ -423,14 +419,14 @@ def _spawn_crash_watchdog(ctrl: PhoneLaneController) -> subprocess.Popen[bytes] 
     if not watchdog_script.exists():
         return None
     try:
+        cmd = [
+            sys.executable, str(watchdog_script), "--pid", str(os.getpid()),
+            "--boot-id", ctrl.boot_id, "--state-dir", str(ctrl.state_dir),
+            "--settings", str(ctrl.settings_path),
+        ]
         return subprocess.Popen(
-            [
-                sys.executable, str(watchdog_script),
-                "--pid", str(os.getpid()), "--boot-id", ctrl.boot_id,
-                "--state-dir", str(ctrl.state_dir), "--settings", str(ctrl.settings_path),
-            ],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            **platform_support.detached_popen_kwargs(),
+            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, **platform_support.detached_popen_kwargs(),
         )
     except OSError:
         return None

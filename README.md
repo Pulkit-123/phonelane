@@ -127,6 +127,15 @@ The app holds mobile data only while it needs it:
 
 The first request after a quiet spell can take a moment longer.
 
+Relaying while Claude is busy cost roughly 4 to 5 percent battery an hour in one measurement on one phone. Keeping the phone plugged in, using 4G instead of 5G (usually draws less, unmeasured), shorter chats, and tapping **Stop** when unused help.
+
+## Updating
+
+Both the laptop control page (under **Pairing QR & Controls**) and the Android app have a **Check for updates** button. Updates are only checked when you click it.
+
+- **From 1.0:** install 1.1 by hand once, because 1.0 did not have the update button.
+- **Android signing key:** Android only accepts an update signed with the same key, so an APK you built locally cannot update a release APK without uninstalling first.
+
 ## What it changes on your laptop
 
 All of it is undone by **Turn OFF** or **Quit**.
@@ -177,9 +186,7 @@ Then run `python3 mac/phonelane.py` (it works on Windows too, despite the folder
 
 ## Status
 
-Version 1.0. In daily use on macOS with a Pixel. Not yet tried on a real Windows machine or other phone brands, and the battery saving has not been measured. Bug reports are welcome.
-
-**Planned:** an update button on the control page and in the app that fetches new releases from this repository.
+Version 1.1. In daily use on macOS with a Pixel. Not yet tried on a real Windows machine or other phone brands. Bug reports are welcome.
 
 ## Licence
 

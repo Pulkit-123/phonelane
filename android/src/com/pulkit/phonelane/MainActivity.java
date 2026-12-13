@@ -60,6 +60,9 @@ public final class MainActivity extends Activity {
     private TextView themeLabel;
     private LinearLayout themePickerRow;
     private Button[] themeButtons;
+    private TextView versionText;
+    private Button checkUpdateBtn;
+    private TextView updateStatusText;
     private Button quitBtn;
     private ThemePalette palette;
     private String lastLaptopsRenderKey = "";
@@ -117,6 +120,9 @@ public final class MainActivity extends Activity {
             findViewById(R.id.theme_sepia),
             findViewById(R.id.theme_dark)
         };
+        versionText = findViewById(R.id.version_text);
+        checkUpdateBtn = findViewById(R.id.check_update_btn);
+        updateStatusText = findViewById(R.id.update_status_text);
         quitBtn = findViewById(R.id.quit_btn);
     }
 
@@ -130,6 +136,8 @@ public final class MainActivity extends Activity {
         friendLimitInput.setText(String.valueOf(AppState.getConfig().getFriendLimitMb()));
         saveLimitBtn.setOnClickListener(v -> onSaveFriendLimit());
         toggleBtn.setOnClickListener(v -> onToggleService());
+        versionText.setText("Version " + UpdateHelper.installedVersionName(this));
+        checkUpdateBtn.setOnClickListener(v -> UpdateHelper.checkForUpdates(this, updateStatusText, checkUpdateBtn));
         quitBtn.setOnClickListener(v -> onQuitApp());
         ThemeMode[] modes = {ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.SEPIA, ThemeMode.DARK};
         for (int i = 0; i < themeButtons.length; i++) {
@@ -248,6 +256,9 @@ public final class MainActivity extends Activity {
         routingSwitch.setTextColor(palette.text);
         LaptopRowHelper.tintSwitch(routingSwitch, palette);
         themeLabel.setTextColor(palette.muted);
+        versionText.setTextColor(palette.muted);
+        checkUpdateBtn.setTextColor(palette.primary);
+        updateStatusText.setTextColor(palette.muted);
         quitBtn.setTextColor(palette.muted);
 
         themePickerRow.setBackground(ThemePalette.roundedRect(palette.surfaceSub, dp(14)));

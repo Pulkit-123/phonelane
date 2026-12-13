@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import html
-import json
 
+from updater import VERSION
 from web_theme import (
     CONTROL_STYLE,
     THEME_BIND_SCRIPT,
-    THEME_CSS,
     THEME_INIT_SCRIPT,
     THEME_PICKER_HTML,
+    UPDATE_SCRIPT,
+    render_pair_page,
 )
+
+__all__ = ["render_control_page", "render_pair_page"]
 
 _CONTROL_SCRIPT_BODY = """
 let isActive = false;
@@ -147,8 +150,9 @@ function updateRound3Views(data) {
 }
 
 function setControlsDisabled(disabled) {
-  for (const id of ['toggleBtn', 'testBtn', 'restartBtn', 'quitBtn', 'browserProxy']) {
-    document.getElementById(id).disabled = disabled;
+  for (const id of ['toggleBtn', 'testBtn', 'restartBtn', 'quitBtn', 'browserProxy', 'checkUpdateBtn', 'applyUpdateBtn']) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = disabled;
   }
 }
 
@@ -282,31 +286,6 @@ document.getElementById('testBtn').addEventListener('click', async () => {
   out.textContent = `HTTP ${data.http_status} (${data.reachable ? 'reachable' : 'failed'}), path: ${data.path_used}`;
 });
 
-document.getElementById('restartBtn').addEventListener('click', async () => {
-  if (refreshTimer) clearInterval(refreshTimer);
-  const notice = document.getElementById('notice');
-  notice.textContent = 'Restarting PhoneLane...';
-  notice.style.display = 'block';
-  const oldBootId = bootId;
-  try {
-    await fetch('/api/restart', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csrf: CSRF }) });
-  } catch (_) {}
-  const waitForServer = async () => {
-    try {
-      const res = await fetch('/api/status');
-      if (res.ok) {
-        const data = await res.json();
-        if (!oldBootId || (data.boot_id && data.boot_id !== oldBootId)) {
-          location.reload();
-          return;
-        }
-      }
-    } catch (_) {}
-    setTimeout(waitForServer, 400);
-  };
-  setTimeout(waitForServer, 400);
-});
-
 document.getElementById('quitBtn').addEventListener('click', async () => {
   if (!confirm('Stop PhoneLane and restore your settings?')) return;
   if (refreshTimer) clearInterval(refreshTimer);
@@ -361,52 +340,6 @@ refreshTimer = setInterval(refresh, 3000);
 """
 
 
-def render_pair_page(mac_ip: str, port: int, laptop_name: str = "") -> str:
-    """Render the phone-side pairing page; reads secret from URL fragment in JS."""
-    mac_json = json.dumps(mac_ip)
-    name_json = json.dumps(laptop_name.strip())
-    display_label = f"{laptop_name.strip()} ({mac_ip}:{port})" if laptop_name.strip() else f"{mac_ip}:{port}"
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pair PhoneLane</title>
-<style>{THEME_CSS}
-  body {{ font-family: -apple-system, system-ui, sans-serif; margin: 24px; background: var(--bg); color: var(--text); }}
-  .btn {{ display: block; text-align: center; padding: 14px 18px; margin: 14px 0;
-         border-radius: 12px; text-decoration: none; font-weight: 600; font-size: 16px; }}
-  .primary {{ background: var(--accent); color: var(--btn-on-text); }}
-  .secondary {{ background: var(--btn-sec-bg); color: var(--btn-sec-text); border: 1px solid var(--btn-sec-border); }}
-  .err {{ color: var(--err); display: none; }}
-</style>
-{THEME_INIT_SCRIPT}
-</head>
-<body>
-  <h2>PhoneLane Pairing</h2>
-  <p>Laptop: <strong>{html.escape(display_label)}</strong></p>
-  <a class="btn secondary" href="/phonelane.apk">1. Download PhoneLane APK</a>
-  <a id="openAppBtn" class="btn primary" href="#">2. Open PhoneLane</a>
-  <p id="noKey" class="err">Missing pairing key in URL fragment. Re-scan the QR code.</p>
-<script>
-const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
-const k = hash.get('k') || '';
-const laptopName = {name_json};
-const btn = document.getElementById('openAppBtn');
-if (k) {{
-  let target = 'phonelane://pair?mac=' + encodeURIComponent({mac_json}) + '&port=' + {port} + '&k=' + encodeURIComponent(k);
-  if (laptopName) target += '&name=' + encodeURIComponent(laptopName);
-  btn.href = target;
-}} else {{
-  btn.style.display = 'none';
-  document.getElementById('noKey').style.display = 'block';
-}}
-</script>
-</body>
-</html>
-"""
-
-
 def _render_qr_block(qr_available: bool, pair_url: str = "") -> str:
     if qr_available:
         return '<div class="qr-tile"><img src="/qr.png" alt="Pairing QR" width="220" height="220"></div>'
@@ -435,6 +368,11 @@ def _render_tucked_sections(pair_url: str, qr_available: bool) -> str:
         'Test connection via phone</button> <span id="testResult"></span></p>\n'
         '        <p><button id="restartBtn" class="secondary" type="button">Restart</button> '
         '<button id="quitBtn" class="secondary" type="button">Quit</button></p>\n'
+        f'        <p>Version: <strong id="appVersion">{html.escape(VERSION)}</strong> '
+        '<button id="checkUpdateBtn" class="secondary" type="button">Check for updates</button> '
+        '<button id="applyUpdateBtn" class="on" type="button" '
+        'style="display:none;padding:8px 14px;border-radius:8px;border:0;cursor:pointer;font-weight:600">'
+        'Update and restart</button> <span id="updateStatus" class="muted"></span></p>\n'
         "      </div>\n"
         "    </div>\n"
         "  </details>\n"
@@ -486,6 +424,6 @@ def render_control_page(pair_url: str, qr_available: bool, csrf_token: str) -> s
         '<tbody id="hostsBody"></tbody></table>\n'
         "  </div>\n"
         f"{tucked}"
-        f"<script>\nconst CSRF = {csrf_token!r};\n{THEME_BIND_SCRIPT}\n{_CONTROL_SCRIPT_BODY}\n</script>\n"
+        f"<script>\nconst CSRF = {csrf_token!r};\n{THEME_BIND_SCRIPT}\n{_CONTROL_SCRIPT_BODY}\n{UPDATE_SCRIPT}\n</script>\n"
         "</body>\n</html>\n"
     )

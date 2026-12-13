@@ -40,6 +40,7 @@ public final class CoreTestRunner {
         testTlsCoreWithKeytoolKeystore();
         testConfigEndpointAndCustomHosts();
         testThemeAndFormatting();
+        testReleaseChecker();
         MultiLaptopTests.runAll();
         System.out.println("All Java core tests passed.");
     }
@@ -419,5 +420,26 @@ public final class CoreTestRunner {
         assertEquals("PhoneLane \u00b7 Normal mode", UiFormat.notificationTitle(false, true), "normal mode title");
         assertEquals("Mobile data today: 1.5 KB", UiFormat.notificationBody(true, 1536), "body with usage");
         assertEquals("Ready \u00b7 Mobile data today: 0 B", UiFormat.notificationBody(true, 0), "body zero routing on");
+    }
+
+    private static void testReleaseChecker() {
+        assertEquals(0, ReleaseChecker.compareVersions("v1.0.0", "1.0"), "v1.0.0 == 1.0");
+        assertEquals(0, ReleaseChecker.compareVersions("1.1", "v1.1.0"), "1.1 == v1.1.0");
+        assertTrue(ReleaseChecker.isNewerVersion("v1.1.0", "1.0"), "1.1.0 > 1.0");
+        assertTrue(ReleaseChecker.isNewerVersion("v1.10", "1.2"), "1.10 > 1.2 numeric");
+        assertTrue(!ReleaseChecker.isNewerVersion("v1.0.9", "1.1"), "1.0.9 < 1.1");
+        assertTrue(!ReleaseChecker.isNewerVersion("v1.1", "1.1"), "1.1 == 1.1");
+        assertTrue(
+                ReleaseChecker.isAllowedDownloadUrl("https://github.com/Pulkit-123/phonelane/releases/download/v1.1/phonelane.apk"),
+                "allowed repo url");
+        assertTrue(!ReleaseChecker.isAllowedDownloadUrl("http://github.com/Pulkit-123/phonelane/a.apk"), "http rejected");
+        assertTrue(!ReleaseChecker.isAllowedDownloadUrl("https://evil.com/phonelane.apk"), "other host rejected");
+        boolean threw = false;
+        try {
+            ReleaseChecker.parseVersion("v1.1-bad");
+        } catch (IllegalArgumentException e) {
+            threw = true;
+        }
+        assertTrue(threw, "invalid version rejected");
     }
 }

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import html
+import json
+
 _DARK_VARS = """
     --bg: #121417;
     --surface: #1b1f24;
@@ -173,5 +176,142 @@ CONTROL_STYLE = THEME_CSS + """
   details.card > summary::before { content: "▸ "; color: var(--muted); }
   details.card[open] > summary::before { content: "▾ "; }
   details.card > .details-body { margin-top: 12px; }
+"""
+
+
+def render_pair_page(mac_ip: str, port: int, laptop_name: str = "") -> str:
+    """Render the phone-side pairing page; reads secret from URL fragment in JS."""
+    mac_json = json.dumps(mac_ip)
+    name_json = json.dumps(laptop_name.strip())
+    display_label = f"{laptop_name.strip()} ({mac_ip}:{port})" if laptop_name.strip() else f"{mac_ip}:{port}"
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pair PhoneLane</title>
+<style>{THEME_CSS}
+  body {{ font-family: -apple-system, system-ui, sans-serif; margin: 24px; background: var(--bg); color: var(--text); }}
+  .btn {{ display: block; text-align: center; padding: 14px 18px; margin: 14px 0;
+         border-radius: 12px; text-decoration: none; font-weight: 600; font-size: 16px; }}
+  .primary {{ background: var(--accent); color: var(--btn-on-text); }}
+  .secondary {{ background: var(--btn-sec-bg); color: var(--btn-sec-text); border: 1px solid var(--btn-sec-border); }}
+  .err {{ color: var(--err); display: none; }}
+</style>
+{THEME_INIT_SCRIPT}
+</head>
+<body>
+  <h2>PhoneLane Pairing</h2>
+  <p>Laptop: <strong>{html.escape(display_label)}</strong></p>
+  <a class="btn secondary" href="/phonelane.apk">1. Download PhoneLane APK</a>
+  <a id="openAppBtn" class="btn primary" href="#">2. Open PhoneLane</a>
+  <p id="noKey" class="err">Missing pairing key in URL fragment. Re-scan the QR code.</p>
+<script>
+const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+const k = hash.get('k') || '';
+const laptopName = {name_json};
+const btn = document.getElementById('openAppBtn');
+if (k) {{
+  let target = 'phonelane://pair?mac=' + encodeURIComponent({mac_json}) + '&port=' + {port} + '&k=' + encodeURIComponent(k);
+  if (laptopName) target += '&name=' + encodeURIComponent(laptopName);
+  btn.href = target;
+}} else {{
+  btn.style.display = 'none';
+  document.getElementById('noKey').style.display = 'block';
+}}
+</script>
+</body>
+</html>
+"""
+
+UPDATE_SCRIPT = """
+function pollForRestart(oldBootId) {
+  const waitForServer = async () => {
+    try {
+      const res = await fetch('/api/status');
+      if (res.ok) {
+        const data = await res.json();
+        if (!oldBootId || (data.boot_id && data.boot_id !== oldBootId)) {
+          location.reload();
+          return;
+        }
+      }
+    } catch (_) {}
+    setTimeout(waitForServer, 400);
+  };
+  setTimeout(waitForServer, 400);
+}
+
+document.getElementById('restartBtn').addEventListener('click', async () => {
+  if (refreshTimer) clearInterval(refreshTimer);
+  const notice = document.getElementById('notice');
+  notice.textContent = 'Restarting PhoneLane...';
+  notice.style.display = 'block';
+  const oldBootId = bootId;
+  try {
+    await fetch('/api/restart', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csrf: CSRF }) });
+  } catch (_) {}
+  pollForRestart(oldBootId);
+});
+
+document.getElementById('checkUpdateBtn').addEventListener('click', async () => {
+  const statusEl = document.getElementById('updateStatus');
+  const applyBtn = document.getElementById('applyUpdateBtn');
+  statusEl.textContent = 'Checking...';
+  applyBtn.style.display = 'none';
+  try {
+    const res = await fetch('/api/update/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csrf: CSRF })
+    });
+    const data = await res.json();
+    if (!res.ok) { statusEl.textContent = data.error || 'Update check failed'; return; }
+    if (data.update_available) {
+      if (data.is_git_checkout) {
+        statusEl.textContent = `v${data.latest_version} available (git checkout: run git pull)`;
+      } else {
+        statusEl.textContent = `Update available: v${data.latest_version}`;
+        applyBtn.style.display = 'inline-block';
+      }
+    } else {
+      statusEl.textContent = `Up to date (v${data.current_version})`;
+    }
+  } catch (_) {
+    statusEl.textContent = 'Update check failed';
+  }
+});
+
+document.getElementById('applyUpdateBtn').addEventListener('click', async () => {
+  const statusEl = document.getElementById('updateStatus');
+  const applyBtn = document.getElementById('applyUpdateBtn');
+  const checkBtn = document.getElementById('checkUpdateBtn');
+  if (refreshTimer) clearInterval(refreshTimer);
+  statusEl.textContent = 'Downloading and installing update...';
+  applyBtn.disabled = true; checkBtn.disabled = true;
+  const oldBootId = bootId;
+  try {
+    const res = await fetch('/api/update/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csrf: CSRF })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      statusEl.textContent = data.error || 'Update failed';
+      applyBtn.disabled = false; checkBtn.disabled = false;
+      refreshTimer = setInterval(refresh, 3000);
+      return;
+    }
+    const notice = document.getElementById('notice');
+    notice.textContent = `Updated to v${data.version}. Restarting PhoneLane...`;
+    notice.style.display = 'block';
+    pollForRestart(oldBootId);
+  } catch (_) {
+    statusEl.textContent = 'Update failed';
+    applyBtn.disabled = false; checkBtn.disabled = false;
+    refreshTimer = setInterval(refresh, 3000);
+  }
+});
 """
 

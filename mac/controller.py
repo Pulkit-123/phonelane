@@ -13,6 +13,7 @@ from typing import Any
 
 import phone_client
 import state_store
+import updater
 from event_log import EventLog
 from relay import DEFAULT_RELAY_PORT, RelayPolicyHooks, RelayTarget
 from traffic_rules import DEFAULT_RESET_TIME_MINS, DEFAULT_RESTORE_DELAY_SECS
@@ -27,11 +28,8 @@ class PhoneLaneController:
     """Thread-safe controller for pairing, settings toggling, PAC, and reconnect."""
 
     def __init__(
-        self,
-        port: int = DEFAULT_PORT,
-        settings_path: Path | None = None,
-        state_dir: Path | None = None,
-        apk_path: Path | None = None,
+        self, port: int = DEFAULT_PORT, settings_path: Path | None = None,
+        state_dir: Path | None = None, apk_path: Path | None = None,
         status_fetcher: Callable[..., dict[str, Any]] | None = None,
         relay_port: int = DEFAULT_RELAY_PORT,
     ) -> None:
@@ -130,10 +128,8 @@ class PhoneLaneController:
 
     def _phone_conn_fields_locked(self) -> tuple[str, int, str, str]:
         return (
-            str(self.state.get("phone_ip", "")),
-            int(self.state.get("proxy_port", 8765)),
-            str(self.state.get("cert_fp", "")),
-            self.token,
+            str(self.state.get("phone_ip", "")), int(self.state.get("proxy_port", 8765)),
+            str(self.state.get("cert_fp", "")), self.token,
         )
 
     def push_config_best_effort(self) -> None:
@@ -279,7 +275,7 @@ class PhoneLaneController:
             "phone_ip": phone_ip, "proxy_port": proxy_port, "relay_port": self.relay_port,
             "paired": bool(phone_ip), "auto_restored_msg": msg, "phone_status": phone_status,
             "refused_reason": refused_reason, "laptop_bytes_today": laptop_bytes,
-            "laptop_limit_bytes": laptop_limit, "boot_id": self.boot_id,
+            "laptop_limit_bytes": laptop_limit, "boot_id": self.boot_id, "version": updater.VERSION,
             "events": self.event_log.tail(), **self.traffic.status_fields(),
         }
 
@@ -320,6 +316,12 @@ class PhoneLaneController:
     def request_restart(self) -> None:
         self._restore_settings(clear_wanted=False)
         self.should_restart = True
+
+    def check_for_updates(self) -> dict[str, Any]:
+        return updater.check_for_updates(install_dir=Path(__file__).resolve().parent.parent)
+
+    def apply_update(self) -> dict[str, Any]:
+        return updater.apply_update(install_dir=Path(__file__).resolve().parent.parent)
 
     def shutdown_restore(self) -> None:
         self._restore_settings(clear_wanted=False)
@@ -396,8 +398,6 @@ class PhoneLaneController:
         self._resend_list_if_phone_lost_it(status)
 
     def _resend_list_if_phone_lost_it(self, status: dict[str, Any] | None) -> None:
-        # The phone forgets the list when its app restarts. Send it again only
-        # when it reports a different count (saves the phone's battery).
         if status is None or status.get("customHostCount") != len(self.traffic.ticked_custom_hosts()):
             self.push_config_best_effort()
 
@@ -437,10 +437,7 @@ class PhoneLaneController:
                 self.last_ok_time = None
                 self.last_tick_time = current
                 return
-            slept_too_long = (
-                self.last_tick_time is not None
-                and (current - self.last_tick_time) >= reset_secs
-            )
+            slept_too_long = self.last_tick_time is not None and (current - self.last_tick_time) >= reset_secs
             self.last_tick_time = current
             phone_ip, proxy_port, cert_fp, token = self._phone_conn_fields_locked()
             browser_proxy = bool(self.state.get("browser_proxy", False))

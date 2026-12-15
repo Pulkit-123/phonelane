@@ -69,7 +69,7 @@ def _read_pid_info(pid_path: Path) -> dict[str, Any] | None:
 def _request_graceful_quit(port: int, timeout: float = 1.5) -> bool:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with opener.open(f"http://127.0.0.1:{port}/", timeout=timeout) as resp:
+        with opener.open(f"http://127.0.0.1:{port}/?no_qr=1", timeout=timeout) as resp:
             page = resp.read().decode("utf-8", errors="replace")
         match = re.search(r"const CSRF = ['\"]([^'\"]+)['\"]", page)
         if not match:
@@ -197,7 +197,8 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
         return host in (f"127.0.0.1:{port}", f"localhost:{port}")
 
     def do_GET(self) -> None:
-        path = urllib.parse.urlparse(self.path).path
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
         if path == "/p":
             name = phone_client.get_laptop_name()
             html_doc = render_pair_page(self.server.lan_ip, self.server.server_port, name)
@@ -209,7 +210,8 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
         if not self._is_local_allowed():
             self._send_json(HTTPStatus.FORBIDDEN, {"error": "Localhost only"})
             return
-        self._handle_local_get(path)
+        skip_qr = urllib.parse.parse_qs(parsed.query).get("no_qr") == ["1"]
+        self._handle_local_get(path, skip_qr=skip_qr)
 
     def _handle_apk_download(self) -> None:
         apk_path = self.server.controller.apk_path
@@ -224,10 +226,11 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _handle_local_get(self, path: str) -> None:
+    def _handle_local_get(self, path: str, *, skip_qr: bool = False) -> None:
         ctrl = self.server.controller
         if path == "/":
-            ctrl.generate_qr(self.server.lan_ip)
+            if not skip_qr:
+                ctrl.generate_qr(self.server.lan_ip)
             pair_url = f"http://{self.server.lan_ip}:{self.server.server_port}/p#k={ctrl.token}"
             html_doc = render_control_page(pair_url, ctrl.qr_png_bytes is not None, ctrl.csrf_token)
             self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", html_doc.encode("utf-8"))

@@ -403,6 +403,21 @@ def _relay_plain_direct(
     return None
 
 
+def _recover_blocked_plain(
+    client: socket.socket, host: str, phone: RelayTarget,
+    phone_req: bytes, rest: bytes, reason: str, hooks: RelayPolicyHooks,
+) -> bool:
+    up = _try_open_phone_plain(phone, phone_req)
+    if up is None:
+        return False
+    if not bool(hooks.on_auto_blocked(host, reason)) and not hooks.decide_route(host).use_phone:
+        up.close()
+        return False
+    with up:
+        _relay_bidirectional(client, up, client_prefix=rest, on_bytes=_make_byte_counter(hooks, host))
+    return True
+
+
 def _handle_plain_http(
     client: socket.socket,
     req_line: str,
@@ -431,17 +446,10 @@ def _handle_plain_http(
     exc = _relay_plain_direct(client, (host, port), direct_req, rest, policy_hooks)
     if exc is None:
         return
-    if (
-        policy_hooks is not None
-        and decision is not None
-        and decision.reason == "direct_unknown"
-        and (
-            bool(policy_hooks.on_auto_blocked(host, _classify_connect_error(exc)))
-            or policy_hooks.decide_route(host).use_phone
-        )
-        and _relay_plain_via_phone(client, phone, phone_req, rest, host, policy_hooks)
-    ):
-        return
+    if policy_hooks is not None and decision is not None and decision.reason == "direct_unknown":
+        reason = _classify_connect_error(exc)
+        if _recover_blocked_plain(client, host, phone, phone_req, rest, reason, policy_hooks):
+            return
     _send_http_error(client, 502, "Bad Gateway", f"Direct connect failed: {exc}\n")
 
 

@@ -22,6 +22,7 @@ from traffic_rules import (
     AUTO_PROBE_COOLDOWN_SECS,
     CAMPUS_PROBE_INTERVAL_SECS,
     normalize_host,
+    parse_limit_bytes,
 )
 
 from phonelane import PhoneLaneServer
@@ -449,6 +450,27 @@ class Round3Tests(PhoneLaneTestCase):
         self.assertEqual(len(trimmed.tail(20)), 5)
         self.assertEqual(trimmed.tail(20)[0]["detail"], "item-7")
         self.assertLessEqual(len(ctrl.get_status_snapshot()["events"]), 20)
+
+    def test_plain_http_failing_direct_while_phone_inactive_not_added(self) -> None:
+        ctrl = self._make_ctrl()
+        hooks = ctrl.get_relay_policy_hooks(sync_probe=True)
+        hooks.direct_connector = lambda *_a: (_ for _ in ()).throw(ConnectionRefusedError("blocked"))
+        relay = RelayServer(("127.0.0.1", 0), ctrl.get_relay_target, hooks)
+        threading.Thread(target=relay.serve_forever, daemon=True).start()
+        try:
+            with socket.create_connection(("127.0.0.1", relay.server_address[1]), timeout=3.0) as cli:
+                cli.sendall(b"GET http://poki.com/ HTTP/1.1\r\nHost: poki.com\r\n\r\n")
+                self.assertIn(b"502", cli.recv(1024))
+            self.assertEqual(ctrl.state["custom_hosts"], [])
+            self.assertEqual(ctrl.state["blocked_log"], [])
+        finally:
+            relay.shutdown()
+            relay.server_close()
+
+    def test_parse_limit_bytes_rejects_non_finite(self) -> None:
+        for bad in ("inf", "-inf", "nan", float("inf"), float("nan")):
+            with self.assertRaises(ValueError):
+                parse_limit_bytes(mb_val=bad)
 
 
 if __name__ == "__main__":

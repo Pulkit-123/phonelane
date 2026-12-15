@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import ipaddress
+import math
 import re
 import urllib.parse
 from dataclasses import dataclass, field
@@ -224,8 +225,8 @@ def parse_limit_bytes(mb_val: Any = None, bytes_val: Any = None) -> int:
         mb = float(mb_val)
     except (ValueError, TypeError) as exc:
         raise ValueError("Limit (MB) must be a number.") from exc
-    if mb < 0:
-        raise ValueError("Limit cannot be negative.")
+    if not math.isfinite(mb) or mb < 0:
+        raise ValueError("Limit cannot be negative or non-finite.")
     return int(mb * 1024 * 1024)
 
 

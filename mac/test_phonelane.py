@@ -8,6 +8,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 from phone_client import compute_pair_hmac
 from phonelane_test_helpers import PhoneLaneTestCase
@@ -17,6 +18,7 @@ from state_store import (
     save_json_dict,
 )
 
+import phonelane
 from phonelane import PhoneLaneController, PhoneLaneServer
 
 
@@ -192,6 +194,25 @@ class PhoneLaneTests(PhoneLaneTestCase):
             self.assertEqual(self._http_status(paired_url, method="POST", body=good_pair), 200)
             self.assertEqual(ctrl.state["phone_ip"], "127.0.0.1")
             self.assertEqual(ctrl.state["cert_fp"], cert_fp)
+        finally:
+            server.shutdown()
+            server.server_close()
+            t.join(timeout=2)
+
+    def test_graceful_quit_skips_qr_generation(self) -> None:
+        save_json_dict(self.settings_path, {})
+        ctrl = self._make_ctrl()
+        server = PhoneLaneServer(("127.0.0.1", 0), ctrl, "127.0.0.1")
+        port = server.server_port
+        ctrl.port = port
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        try:
+            with mock.patch.object(
+                ctrl, "generate_qr", side_effect=AssertionError("QR generation must be skipped")
+            ):
+                self.assertTrue(phonelane._request_graceful_quit(port, timeout=1.5))
+            self.assertTrue(ctrl.should_quit)
         finally:
             server.shutdown()
             server.server_close()

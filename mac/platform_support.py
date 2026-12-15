@@ -315,9 +315,18 @@ def render_qr_png(
     *,
     is_windows: bool | None = None,
 ) -> bytes | None:
-    """Render a QR code PNG via mac/qr.swift on macOS, or pure Python on Windows/fallback."""
+    """Render a QR code PNG via pure Python, falling back to mac/qr.swift if over capacity."""
     win = IS_WINDOWS if is_windows is None else is_windows
     out_png.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        data = render_qr_png_bytes(url)
+        out_png.write_bytes(data)
+        set_private_mode(out_png, 0o600)
+        return data
+    except ValueError:
+        pass
+    except OSError:
+        return None
     if not win and swift_script.exists():
         with contextlib.suppress(OSError, subprocess.SubprocessError):
             subprocess.run(
@@ -328,13 +337,7 @@ def render_qr_png(
             )
             set_private_mode(out_png, 0o600)
             return out_png.read_bytes()
-    try:
-        data = render_qr_png_bytes(url)
-        out_png.write_bytes(data)
-        set_private_mode(out_png, 0o600)
-        return data
-    except (OSError, ValueError):
-        return None
+    return None
 
 
 def parse_windows_route_gateway(output: str) -> str | None:

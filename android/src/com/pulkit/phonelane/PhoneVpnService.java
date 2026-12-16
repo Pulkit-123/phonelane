@@ -1,0 +1,311 @@
+package com.pulkit.phonelane;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.Icon;
+import android.net.ConnectivityManager;
+import android.net.VpnService;
+import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
+import com.pulkit.phonelane.core.DnsCache;
+import com.pulkit.phonelane.core.DnsForwarder;
+import com.pulkit.phonelane.core.DotClient;
+import com.pulkit.phonelane.core.FailureMemory;
+import com.pulkit.phonelane.core.TcpForwarder;
+import com.pulkit.phonelane.core.TunRouter;
+import com.pulkit.phonelane.core.UdpNatForwarder;
+import com.pulkit.phonelane.core.UiFormat;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/** Local per-app VpnService for Private DNS (Phase A) and mobile-data fallback (Phase B). */
+public final class PhoneVpnService extends VpnService {
+    private static final String CHANNEL_ID = "phonelane_vpn";
+    private static final int NOTIF_ID = 1002;
+    private static final int STOP_REQ_CODE = 2003;
+    private static final int OPEN_REQ_CODE = 2004;
+    private static final long CELLULAR_LINGER_MS = 30_000L;
+    private static final int TUN_MTU = 1500;
+    public static final String ACTION_STOP = "com.pulkit.phonelane.VPN_STOP";
+    public static final String ACTION_REBUILD = "com.pulkit.phonelane.VPN_REBUILD";
+
+    private final Object tunWriteLock = new Object();
+    private ConnectivityManager cm;
+    private AndroidNetworkBackend backend;
+    private VpnNetOps netOps;
+    private DotClient dotClient;
+    private FailureMemory failureMemory;
+    private DnsCache dnsCache;
+    private DnsForwarder dnsForwarder;
+    private TcpForwarder tcpForwarder;
+    private UdpNatForwarder udpForwarder;
+    private TunRouter tunRouter;
+    private ExecutorService workerPool;
+    private ScheduledExecutorService maintenancePool;
+    private ParcelFileDescriptor tunFd;
+    private FileOutputStream tunOut;
+    private Thread tunReaderThread;
+    private volatile boolean running;
+    private volatile long lastCellularUseMs;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        VpnState.ensureLoaded(this);
+        cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        createNotificationChannel();
+        startForeground(NOTIF_ID, buildNotification("Starting..."));
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent != null ? intent.getAction() : null;
+        if (ACTION_STOP.equals(action)) {
+            stopVpn();
+            return START_NOT_STICKY;
+        }
+        if (ACTION_REBUILD.equals(action) && running) {
+            stopPipeline();
+            startPipeline();
+            return START_NOT_STICKY;
+        }
+        if (!running) {
+            startPipeline();
+        }
+        return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onRevoke() {
+        stopVpn();
+    }
+
+    @Override
+    public void onDestroy() {
+        stopPipeline();
+        VpnState.commitSessionDnsBytes(this);
+        VpnState.setRunning(false);
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        super.onDestroy();
+    }
+
+    private void stopVpn() {
+        stopPipeline();
+        VpnState.commitSessionDnsBytes(this);
+        VpnState.setRunning(false);
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+    }
+
+    private void startPipeline() {
+        Set<String> allowed = VpnState.getAllowedApps(this);
+        if (allowed.isEmpty()) {
+            VpnState.setLastError("Select at least one app first.");
+            stopVpn();
+            return;
+        }
+        boolean routeAll = VpnState.hasAnyFallbackApp(this);
+        ParcelFileDescriptor fd = establishTun(allowed, routeAll);
+        if (fd == null) {
+            VpnState.setLastError("Could not establish VPN tunnel.");
+            stopVpn();
+            return;
+        }
+        initComponents(fd, routeAll);
+        VpnState.setLastError("");
+        VpnState.setRunning(true);
+        running = true;
+        tunReaderThread = new Thread(this::readTunLoop, "phonelane-tun");
+        tunReaderThread.start();
+        updateNotification();
+    }
+
+    private ParcelFileDescriptor establishTun(Set<String> allowed, boolean routeAll) {
+        VpnService.Builder builder = new VpnService.Builder();
+        builder.setSession("PhoneLane");
+        builder.setMtu(TUN_MTU);
+        builder.addAddress("10.77.0.1", 32);
+        builder.addDnsServer("10.77.0.2");
+        if (routeAll) {
+            builder.addRoute("0.0.0.0", 0);
+        } else {
+            builder.addRoute("10.77.0.2", 32);
+        }
+        for (String pkg : allowed) {
+            try {
+                builder.addAllowedApplication(pkg);
+            } catch (PackageManager.NameNotFoundException ignored) {
+            }
+        }
+        return builder.establish();
+    }
+
+    private void initComponents(ParcelFileDescriptor fd, boolean routeAll) {
+        tunFd = fd;
+        tunOut = new FileOutputStream(fd.getFileDescriptor());
+        backend = new AndroidNetworkBackend(this);
+        backend.start();
+        netOps = new VpnNetOps(this, cm, backend,
+                () -> lastCellularUseMs = SystemClock.elapsedRealtime());
+        failureMemory = new FailureMemory();
+        dnsCache = new DnsCache();
+        workerPool = Executors.newCachedThreadPool();
+        maintenancePool = Executors.newSingleThreadScheduledExecutor();
+        dotClient = new DotClient(netOps.dotTransport());
+        dnsForwarder = new DnsForwarder(dotClient, failureMemory, dnsCache, netOps.dnsNetOps());
+        TcpForwarder.PacketSink sink = this::writeTunPacket;
+        if (routeAll) {
+            tcpForwarder = new TcpForwarder(
+                    sink, netOps.tcpNetOps(), failureMemory, dnsCache, workerPool);
+            udpForwarder = new UdpNatForwarder(sink, netOps.udpNetOps(), workerPool);
+        }
+        tunRouter = new TunRouter(
+                dnsForwarder, netOps.dnsPolicyLookup(), tcpForwarder, udpForwarder,
+                sink, workerPool, routeAll);
+        maintenancePool.scheduleWithFixedDelay(this::runMaintenance, 1, 1, TimeUnit.SECONDS);
+    }
+
+    private void readTunLoop() {
+        byte[] buf = new byte[TUN_MTU + 64];
+        try (FileInputStream in = new FileInputStream(tunFd.getFileDescriptor())) {
+            while (running) {
+                int n = in.read(buf);
+                if (n < 0) {
+                    break;
+                }
+                if (n > 0) {
+                    tunRouter.routePacket(buf, n);
+                }
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
+    private void writeTunPacket(byte[] packet) {
+        if (!running || tunOut == null) {
+            return;
+        }
+        synchronized (tunWriteLock) {
+            try {
+                tunOut.write(packet);
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    private void runMaintenance() {
+        if (!running) {
+            return;
+        }
+        if (dotClient != null) {
+            dotClient.closeIdleConnections();
+        }
+        if (tcpForwarder != null) {
+            tcpForwarder.retransmitAndCleanup();
+        }
+        if (udpForwarder != null) {
+            udpForwarder.closeIdle();
+        }
+        if (backend != null && SystemClock.elapsedRealtime() - lastCellularUseMs >= CELLULAR_LINGER_MS) {
+            backend.releaseCellular();
+        }
+        if (dnsForwarder != null) {
+            VpnState.setLastDnsPath(dnsForwarder.getLastPath());
+            VpnState.setSessionDnsCellularBytes(dnsForwarder.getCellularBytes());
+        }
+        updateNotification();
+    }
+
+    private void stopPipeline() {
+        running = false;
+        if (maintenancePool != null) {
+            maintenancePool.shutdownNow();
+            maintenancePool = null;
+        }
+        if (tcpForwarder != null) {
+            tcpForwarder.close();
+            tcpForwarder = null;
+        }
+        if (udpForwarder != null) {
+            udpForwarder.close();
+            udpForwarder = null;
+        }
+        if (dotClient != null) {
+            dotClient.close();
+            dotClient = null;
+        }
+        if (tunFd != null) {
+            try {
+                tunFd.close();
+            } catch (IOException ignored) {
+            }
+            tunFd = null;
+        }
+        tunOut = null;
+        if (tunReaderThread != null) {
+            tunReaderThread.interrupt();
+            tunReaderThread = null;
+        }
+        if (workerPool != null) {
+            workerPool.shutdownNow();
+            workerPool = null;
+        }
+        if (backend != null) {
+            backend.stop();
+            backend = null;
+        }
+    }
+
+    private void createNotificationChannel() {
+        NotificationChannel ch = new NotificationChannel(
+                CHANNEL_ID, "Phone routing VPN", NotificationManager.IMPORTANCE_LOW);
+        ch.setShowBadge(false);
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm != null) {
+            nm.createNotificationChannel(ch);
+        }
+    }
+
+    private void updateNotification() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm != null && running) {
+            String body = "DNS: " + VpnState.getLastDnsPath()
+                    + " \u00b7 Mobile: " + UiFormat.formatBytes(
+                            VpnState.getTotalDnsCellularBytes(this)
+                                    + VpnState.getStats().getTotalCellularBytes());
+            nm.notify(NOTIF_ID, buildNotification(body));
+        }
+    }
+
+    private Notification buildNotification(String body) {
+        Intent openIntent = new Intent(this, MainActivity.class)
+                .putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_APPS);
+        PendingIntent openPi = PendingIntent.getActivity(
+                this, OPEN_REQ_CODE, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent stopIntent = new Intent(this, PhoneVpnService.class).setAction(ACTION_STOP);
+        PendingIntent stopPi = PendingIntent.getService(
+                this, STOP_REQ_CODE, stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this, CHANNEL_ID)
+                .setContentTitle("PhoneLane \u00b7 Phone routing")
+                .setContentText(body)
+                .setSmallIcon(R.drawable.ic_stat_phonelane)
+                .setOngoing(true)
+                .setContentIntent(openPi)
+                .addAction(new Notification.Action.Builder(
+                        Icon.createWithResource(this, R.drawable.ic_stat_phonelane),
+                        "Stop", stopPi).build())
+                .build();
+    }
+}

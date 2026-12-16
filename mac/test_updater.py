@@ -64,8 +64,8 @@ class UpdaterUnitTests(PhoneLaneTestCase):
 
     def test_check_for_updates_and_curl_fallback(self) -> None:
         asset = updater.expected_asset_name(is_windows=False)
-        url = f"https://github.com/Pulkit-123/phonelane/releases/download/v1.2.0/{asset}"
-        payload = _release_payload("v1.2.0", asset, url, "sha256:" + "a" * 64)
+        url = f"https://github.com/Pulkit-123/phonelane/releases/download/v9.9.9/{asset}"
+        payload = _release_payload("v9.9.9", asset, url, "sha256:" + "a" * 64)
 
         info = updater.check_for_updates(
             install_dir=self.root,
@@ -73,7 +73,7 @@ class UpdaterUnitTests(PhoneLaneTestCase):
             is_windows=False,
         )
         self.assertTrue(info["update_available"])
-        self.assertEqual(info["latest_version"], "1.2.0")
+        self.assertEqual(info["latest_version"], "9.9.9")
         self.assertEqual(info["current_version"], updater.VERSION)
         self.assertFalse(info["is_git_checkout"])
 
@@ -93,11 +93,11 @@ class UpdaterUnitTests(PhoneLaneTestCase):
 
     def test_apply_update_rejects_digest_mismatch_and_missing(self) -> None:
         asset = updater.expected_asset_name(is_windows=False)
-        url = f"https://github.com/Pulkit-123/phonelane/releases/download/v1.2.0/{asset}"
-        zip_bytes = _build_zip([("PhoneLane/mac/updater.py", b"VERSION = '1.2.0'\n", 0o100644)])
+        url = f"https://github.com/Pulkit-123/phonelane/releases/download/v9.9.9/{asset}"
+        zip_bytes = _build_zip([("PhoneLane/mac/updater.py", b"VERSION = '9.9.9'\n", 0o100644)])
 
         for bad_digest in ("", "md5:1234", "sha256:" + "0" * 64):
-            rel = _release_payload("v1.2.0", asset, url, bad_digest)
+            rel = _release_payload("v9.9.9", asset, url, bad_digest)
             with self.assertRaises(updater.UpdateError):
                 updater.apply_update(
                     install_dir=self.root, fetcher=_make_fake_fetch(rel, zip_bytes), is_windows=False
@@ -105,7 +105,7 @@ class UpdaterUnitTests(PhoneLaneTestCase):
 
     def test_apply_update_rejects_bad_zip_entries(self) -> None:
         asset = updater.expected_asset_name(is_windows=False)
-        url = f"https://github.com/Pulkit-123/phonelane/releases/download/v1.2.0/{asset}"
+        url = f"https://github.com/Pulkit-123/phonelane/releases/download/v9.9.9/{asset}"
         bad_cases = [
             ("/etc/passwd", b"x", 0o100644),
             ("PhoneLane/../evil.py", b"x", 0o100644),
@@ -117,7 +117,7 @@ class UpdaterUnitTests(PhoneLaneTestCase):
         for entry in bad_cases:
             zip_bytes = _build_zip([entry])
             digest = "sha256:" + hashlib.sha256(zip_bytes).hexdigest()
-            rel = _release_payload("v1.2.0", asset, url, digest)
+            rel = _release_payload("v9.9.9", asset, url, digest)
             with self.assertRaises(updater.UpdateError, msg=f"Should reject {entry[0]}"):
                 updater.apply_update(
                     install_dir=self.root, fetcher=_make_fake_fetch(rel, zip_bytes), is_windows=False
@@ -132,14 +132,14 @@ class UpdaterUnitTests(PhoneLaneTestCase):
         (install / "build" / "debug.keystore").write_bytes(b"KEEP_KEY")
 
         asset = updater.expected_asset_name(is_windows=False)
-        url = f"https://github.com/Pulkit-123/phonelane/releases/download/v1.2.0/{asset}"
+        url = f"https://github.com/Pulkit-123/phonelane/releases/download/v9.9.9/{asset}"
         zip_bytes = _build_zip([
             ("PhoneLane/mac/updater.py", b"NEW_UPDATER", 0o100644),
             ("PhoneLane/build/phonelane.apk", b"NEW_APK", 0o100644),
             ("PhoneLane/PhoneLane.command", b"NEW_CMD", 0o100755),
         ])
         digest = "sha256:" + hashlib.sha256(zip_bytes).hexdigest()
-        rel = _release_payload("v1.2.0", asset, url, digest)
+        rel = _release_payload("v9.9.9", asset, url, digest)
         def fake_fetch(req_url: str, **_kw: Any) -> bytes:
             return rel if req_url == updater.LATEST_RELEASE_URL else zip_bytes
 

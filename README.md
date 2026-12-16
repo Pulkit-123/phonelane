@@ -112,6 +112,14 @@ Leave the terminal window open. A control page opens in your browser.
 | Data limits | A daily total and a per-site limit, in MB. Claude hosts are exempt unless you give them their own limit. |
 | Logs | What was blocked, and what PhoneLane did. |
 
+### Phone app screens
+
+The Android app has three tabs in the bottom bar:
+
+- **Laptop:** relay status with **Start**/**Stop**, **Mobile data** (today's usage, **Send Claude over mobile data** switch, and friend daily limit once a laptop is paired), and **Paired laptops**.
+- **Apps:** per-app **Private DNS** and **Mobile-data fallback** over a local VPN, with **All** / **On** filters, search, and a detail sheet for each app.
+- **Settings:** **Private DNS provider** (DoT hostname), **Appearance** (System, Light, Sepia, Dark), **Check for updates**, and **Quit PhoneLane**.
+
 ### Sharing one phone
 
 One phone can serve up to **3 laptops**. A friend runs PhoneLane on their laptop, and the phone owner scans their QR code. Friends get a daily limit (500 MB by default) that the owner can change, and **Remove** cuts a laptop off at once. **This spends the phone owner's mobile data.**
@@ -131,7 +139,7 @@ Relaying while Claude is busy cost roughly 4 to 5 percent battery an hour in one
 
 ## Updating
 
-Both the laptop control page (under **Pairing QR & Controls**) and the Android app have a **Check for updates** button. Updates are only checked when you click it.
+Both the laptop control page (under **Pairing QR & Controls**) and the Android app (**Settings** tab) have a **Check for updates** button. Updates are only checked when you click it.
 
 - **From 1.0:** install 1.1 by hand once, because 1.0 did not have the update button.
 - **Android signing key:** Android only accepts an update signed with the same key, so an APK you built locally cannot update a release APK without uninstalling first.
@@ -154,6 +162,12 @@ A small watchdog process restores these if the script is killed. After a power c
 - The pairing page and the APK download are served over plain HTTP on your local network. On a network you do not trust, pair over the phone's hotspot, or install the APK from Releases.
 - The relay on `127.0.0.1:8767` has no password, so other programs on your laptop can use it while PhoneLane is on.
 - This is a personal project and has not had an independent security audit.
+
+## Phone routing limits
+
+- Android allows only one active VPN at a time, so PhoneLane's phone routing cannot run alongside another VPN app.
+- Private DNS uses DNS-over-TLS (port 853) only (no DoH yet): if a network blocks port 853 on both Wi-Fi and mobile data, lookups fail with `SERVFAIL`.
+- IPv6 is not routed by the local VPN.
 
 ## Troubleshooting
 

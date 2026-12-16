@@ -144,6 +144,11 @@ public final class AndroidNetworkBackend implements NetworkBackend {
         return wifiNetwork != null;
     }
 
+    public String getCurrentWifiKey() {
+        Network wifi = wifiNetwork;
+        return wifi != null ? "wifi:" + wifi.getNetworkHandle() : "wifi:none";
+    }
+
     @Override
     public InetAddress[] resolve(RoutePath path, String host) throws IOException {
         if (path == RoutePath.CELLULAR) {

@@ -117,8 +117,8 @@ Leave the terminal window open. A control page opens in your browser.
 The Android app has three tabs in the bottom bar:
 
 - **Laptop:** relay status with **Start**/**Stop**, **Mobile data** (today's usage, **Send Claude over mobile data** switch, and friend daily limit once a laptop is paired), and **Paired laptops**.
-- **Apps:** per-app **Private DNS** and **Mobile-data fallback** over a local VPN, with **All** / **On** filters, search, and a detail sheet for each app.
-- **Settings:** **Private DNS provider** (DoT hostname), **Appearance** (System, Light, Sepia, Dark), **Check for updates**, and **Quit PhoneLane**.
+- **Apps:** per-app **Private DNS** and **Mobile-data fallback** over a local VPN, with **All** / **On** filters, search, and a detail sheet for each app showing its monthly Wi-Fi and mobile usage. You can also toggle phone routing from the **Phone routing** Quick Settings tile, and PhoneLane recovers routing after a reboot or notifies you if another VPN takes over.
+- **Settings:** **Private DNS provider** (DoT hostname), **Phone routing usage** (monthly totals, optional monthly mobile data limit in MB, and **How phone routing works & privacy**), **Appearance** (System, Light, Sepia, Dark), **Check for updates**, and **Quit PhoneLane**.
 
 ### Sharing one phone
 
@@ -168,6 +168,8 @@ A small watchdog process restores these if the script is killed. After a power c
 - Android allows only one active VPN at a time, so PhoneLane's phone routing cannot run alongside another VPN app.
 - Private DNS uses DNS-over-TLS (port 853) only (no DoH yet): if a network blocks port 853 on both Wi-Fi and mobile data, lookups fail with `SERVFAIL`.
 - IPv6 is not routed by the local VPN.
+- For apps with mobile-data fallback on, PhoneLane makes test TLS connections (no app data) to sites those apps open, over Wi-Fi and, if that fails, over mobile data.
+- HTTPS block pages served with a valid certificate cannot be detected.
 
 ## Troubleshooting
 

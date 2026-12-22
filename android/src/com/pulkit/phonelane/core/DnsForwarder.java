@@ -14,6 +14,8 @@ public final class DnsForwarder {
         String currentWifiKey();
 
         byte[] forwardPlainDns(byte[] query) throws IOException;
+
+        default void recordCellularBytes(long bytes) {}
     }
 
     private final DotClient dotClient;
@@ -77,6 +79,7 @@ public final class DnsForwarder {
             try {
                 DotClient.Result res = dotClient.query(RoutePath.CELLULAR, "cellular", cleanHost, query);
                 cellularBytes.addAndGet(res.bytes);
+                ops.recordCellularBytes(res.bytes);
                 lastPath = "Mobile data (Private DNS)";
                 return res.response;
             } catch (IOException ignored) {

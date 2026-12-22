@@ -65,8 +65,10 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
 
     private AppsTabHelper appsTab;
     private LaptopsTabHelper laptopsTab;
+    private VpnSettingsHelper vpnSettings;
     private ThemePalette palette;
     private String selectedTab = TAB_LAPTOP;
+    private boolean pendingStartVpnAfterNotif;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable refreshTask = new Runnable() {
@@ -93,11 +95,15 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         appsTab.bind(tabApps);
         laptopsTab = new LaptopsTabHelper(this, uiHandler, this);
         laptopsTab.bind();
+        vpnSettings = new VpnSettingsHelper(this);
+        vpnSettings.bind(tabSettings, this::showPrivacyInfoReadOnly);
         applyWindowInsets();
         setupListeners();
         applyTheme();
         selectTab(selectedTab);
-        requestNotificationsIfNeeded();
+        if (!VpnState.isFirstRunShown(this)) {
+            showFirstRunExplanation(false);
+        }
         laptopsTab.handlePairingIntent(getIntent());
         refreshUi();
     }
@@ -182,6 +188,8 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         if (TAB_APPS.equals(selectedTab)) {
             appsTab.refreshStatus();
             appsTab.refreshListAndCounts();
+        } else if (TAB_SETTINGS.equals(selectedTab)) {
+            vpnSettings.refresh();
         }
     }
 
@@ -233,6 +241,27 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
             uiHandler.postDelayed(() -> appsTab.refreshStatus(), 200);
             return;
         }
+        if (!VpnState.isFirstRunAccepted(this)) {
+            showFirstRunExplanation(true);
+            return;
+        }
+        startVpnWithConsent();
+    }
+
+    private void startVpnWithConsent() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED
+                && !VpnState.wasNotificationPromptedOnStart(this)) {
+            VpnState.markNotificationPromptedOnStart(this);
+            pendingStartVpnAfterNotif = true;
+            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
+            return;
+        }
+        proceedStartVpnWithConsent();
+    }
+
+    private void proceedStartVpnWithConsent() {
         Intent consent = VpnService.prepare(this);
         if (consent != null) {
             startActivityForResult(consent, REQ_VPN_CONSENT);
@@ -240,6 +269,20 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
             startForegroundService(new Intent(this, PhoneVpnService.class));
             uiHandler.postDelayed(() -> appsTab.refreshStatus(), 200);
         }
+    }
+
+    private void showFirstRunExplanation(boolean startVpnAfterAccept) {
+        ensureTheme();
+        FirstRunDialog.show(this, palette, () -> {
+            if (startVpnAfterAccept) {
+                startVpnWithConsent();
+            }
+        });
+    }
+
+    private void showPrivacyInfoReadOnly() {
+        ensureTheme();
+        FirstRunDialog.showReadOnly(this, palette);
     }
 
     @Override
@@ -317,6 +360,7 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         bottomBarDivider.setBackgroundColor(palette.surfaceSub);
         styleBottomBar();
         appsTab.applyTheme(palette);
+        vpnSettings.applyTheme(palette);
     }
 
     private void styleBottomBar() {
@@ -355,6 +399,7 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     protected void onPause() {
         super.onPause();
         uiHandler.removeCallbacks(refreshTask);
+        VpnState.flushUsageIfDirty(this);
     }
 
     @Override
@@ -364,11 +409,12 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         refreshUi();
     }
 
-    private void requestNotificationsIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                        != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_POST_NOTIFICATIONS && pendingStartVpnAfterNotif) {
+            pendingStartVpnAfterNotif = false;
+            proceedStartVpnWithConsent();
         }
     }
 
@@ -402,6 +448,8 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         laptopsTab.refresh();
         if (TAB_APPS.equals(selectedTab)) {
             appsTab.refreshStatus();
+        } else if (TAB_SETTINGS.equals(selectedTab)) {
+            vpnSettings.refresh();
         }
     }
 

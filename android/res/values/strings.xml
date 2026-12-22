@@ -24,4 +24,9 @@
     <string name="private_dns_provider_label">Private DNS provider (DoT hostname)</string>
     <string name="private_dns_provider_hint">e.g. dns.google</string>
     <string name="search_apps_hint">Search apps...</string>
+    <string name="tile_label">Phone routing</string>
+    <string name="vpn_settings_title">Phone routing usage</string>
+    <string name="vpn_monthly_limit_label">Monthly mobile limit (MB)</string>
+    <string name="vpn_monthly_limit_hint">Off</string>
+    <string name="vpn_privacy_info">How phone routing works &amp; privacy</string>
 </resources>

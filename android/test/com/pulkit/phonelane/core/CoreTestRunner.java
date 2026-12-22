@@ -44,6 +44,9 @@ public final class CoreTestRunner {
         MultiLaptopTests.runAll();
         VpnCoreTests.runAll();
         DotClientTests.runAll();
+        EarlyRetryTests.runAll();
+        Stage2Tests.runAll();
+        Stage2LimitTests.runAll();
         System.out.println("All Java core tests passed.");
     }
 

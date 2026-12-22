@@ -19,12 +19,14 @@ import com.pulkit.phonelane.core.TcpForwarder;
 import com.pulkit.phonelane.core.TunRouter;
 import com.pulkit.phonelane.core.UdpNatForwarder;
 import com.pulkit.phonelane.core.UiFormat;
+import com.pulkit.phonelane.core.VpnLifecyclePolicy;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -56,6 +58,7 @@ public final class PhoneVpnService extends VpnService {
     private FileOutputStream tunOut;
     private Thread tunReaderThread;
     private volatile boolean running;
+    private volatile boolean userInitiatedStop;
     private volatile long lastCellularUseMs;
 
     @Override
@@ -71,6 +74,8 @@ public final class PhoneVpnService extends VpnService {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : null;
         if (ACTION_STOP.equals(action)) {
+            userInitiatedStop = true;
+            VpnState.setRoutingEnabled(this, false);
             stopVpn();
             return START_NOT_STICKY;
         }
@@ -87,6 +92,11 @@ public final class PhoneVpnService extends VpnService {
 
     @Override
     public void onRevoke() {
+        if (VpnLifecyclePolicy.decideOnRevoke(userInitiatedStop)
+                == VpnLifecyclePolicy.RevokeAction.NOTIFY_REVOKED) {
+            VpnState.setRoutingEnabled(this, false);
+            VpnNotifications.notifyVpnRevoked(this);
+        }
         stopVpn();
     }
 
@@ -94,7 +104,9 @@ public final class PhoneVpnService extends VpnService {
     public void onDestroy() {
         stopPipeline();
         VpnState.commitSessionDnsBytes(this);
+        VpnState.flushUsage(this);
         VpnState.setRunning(false);
+        PhoneTileService.requestSync(this);
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
     }
@@ -102,7 +114,9 @@ public final class PhoneVpnService extends VpnService {
     private void stopVpn() {
         stopPipeline();
         VpnState.commitSessionDnsBytes(this);
+        VpnState.flushUsage(this);
         VpnState.setRunning(false);
+        PhoneTileService.requestSync(this);
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
@@ -122,9 +136,12 @@ public final class PhoneVpnService extends VpnService {
             return;
         }
         initComponents(fd, routeAll);
+        userInitiatedStop = false;
         VpnState.setLastError("");
+        VpnState.setRoutingEnabled(this, true);
         VpnState.setRunning(true);
         running = true;
+        PhoneTileService.requestSync(this);
         tunReaderThread = new Thread(this::readTunLoop, "phonelane-tun");
         tunReaderThread.start();
         updateNotification();
@@ -156,7 +173,8 @@ public final class PhoneVpnService extends VpnService {
         backend = new AndroidNetworkBackend(this);
         backend.start();
         netOps = new VpnNetOps(this, cm, backend,
-                () -> lastCellularUseMs = SystemClock.elapsedRealtime());
+                () -> lastCellularUseMs = SystemClock.elapsedRealtime(),
+                this::enforceMonthlyLimitSoon);
         failureMemory = new FailureMemory();
         dnsCache = new DnsCache();
         workerPool = Executors.newCachedThreadPool();
@@ -223,7 +241,39 @@ public final class PhoneVpnService extends VpnService {
             VpnState.setLastDnsPath(dnsForwarder.getLastPath());
             VpnState.setSessionDnsCellularBytes(dnsForwarder.getCellularBytes());
         }
+        VpnState.flushUsageIfDirty(this);
+        if (VpnState.isMonthlyLimitReachedFast()) {
+            enforceMonthlyLimit();
+        }
         updateNotification();
+    }
+
+    /** Byte counting runs under a connection's lock, so closing connections must move off it. */
+    private void enforceMonthlyLimitSoon() {
+        ScheduledExecutorService pool = maintenancePool;
+        if (pool == null) {
+            return;
+        }
+        try {
+            pool.execute(this::enforceMonthlyLimit);
+        } catch (RejectedExecutionException stopping) {
+            // The pipeline is closing every connection anyway.
+        }
+    }
+
+    private void enforceMonthlyLimit() {
+        if (tcpForwarder != null) {
+            tcpForwarder.closeCellularSessions();
+        }
+        if (dotClient != null) {
+            dotClient.closeCellularConnections();
+        }
+        if (backend != null) {
+            backend.releaseCellular();
+        }
+        if (VpnState.consumeLimitNotification(this)) {
+            VpnNotifications.notifyLimitReached(this, VpnState.getMonthlyLimitMb(this));
+        }
     }
 
     private void stopPipeline() {

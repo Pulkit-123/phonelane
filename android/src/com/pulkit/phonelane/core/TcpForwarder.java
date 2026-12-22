@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.function.LongSupplier;
+import javax.net.ssl.SSLSocketFactory;
 
 /** Pure Java userspace TCP forwarder with Wi-Fi-first then mobile-data fallback. */
 public final class TcpForwarder implements AutoCloseable {
@@ -51,6 +52,23 @@ public final class TcpForwarder implements AutoCloseable {
         AppPolicy policyForFlow(IpPacket.FlowKey flow);
 
         void recordBytes(String packageName, RoutePath path, long bytes);
+
+        /** Trust store used by the site probe; the default is the system's. */
+        default SSLSocketFactory probeFactory() {
+            return (SSLSocketFactory) SSLSocketFactory.getDefault();
+        }
+
+        default int probeTimeoutMs() {
+            return WIFI_CONNECT_TIMEOUT_MS;
+        }
+
+        /** How long a TLS server may stay silent on Wi-Fi before the replay on mobile data. */
+        default int silenceTimeoutMs() {
+            return 6_000;
+        }
+
+        /** A block that was found after the connection opened. */
+        default void recordBlock(String host) {}
     }
 
     private static final class ConnectResult {
@@ -69,6 +87,7 @@ public final class TcpForwarder implements AutoCloseable {
     private final DnsCache dnsCache;
     private final ExecutorService executor;
     private final LongSupplier clockMs;
+    private final EarlyRetry early;
     private final Map<IpPacket.FlowKey, TcpSession> sessions = new ConcurrentHashMap<>();
 
     public TcpForwarder(
@@ -93,6 +112,7 @@ public final class TcpForwarder implements AutoCloseable {
         this.dnsCache = dnsCache;
         this.executor = executor;
         this.clockMs = clockMs;
+        this.early = new EarlyRetry(ops, failureMemory, dnsCache, executor, clockMs);
     }
 
     public void handlePacket(IpPacket.Parsed pkt, byte[] raw) {
@@ -141,8 +161,9 @@ public final class TcpForwarder implements AutoCloseable {
         }
         session.socket = conn.socket;
         session.activePath = conn.path;
+        early.watch(session);
         sendTracked(session, IpPacket.TCP_SYN | IpPacket.TCP_ACK, null);
-        pumpFromSocket(session, conn.socket, conn.path);
+        pumpFromSocket(session);
     }
 
     private ConnectResult openOutbound(TcpSession session) {
@@ -151,7 +172,7 @@ public final class TcpForwarder implements AutoCloseable {
             int port = session.flow.dstPort;
             if (!session.mobileFallback) {
                 return new ConnectResult(
-                        connectSocket(RoutePath.NORMAL, dst, port, CELL_CONNECT_TIMEOUT_MS),
+                        connect(ops, RoutePath.NORMAL, dst, port, CELL_CONNECT_TIMEOUT_MS),
                         RoutePath.NORMAL);
             }
             return openWithFallback(session, dst, port);
@@ -169,7 +190,7 @@ public final class TcpForwarder implements AutoCloseable {
                 || (host != null && failureMemory.isFailed(wifiKey, "host:" + host));
         if (ops.isWifiAvailable() && !blocked) {
             try {
-                Socket wifiSock = connectSocket(RoutePath.NORMAL, dst, port, WIFI_CONNECT_TIMEOUT_MS);
+                Socket wifiSock = connect(ops, RoutePath.NORMAL, dst, port, WIFI_CONNECT_TIMEOUT_MS);
                 return new ConnectResult(wifiSock, RoutePath.NORMAL);
             } catch (IOException e) {
                 failureMemory.markFailed(wifiKey, "ip:" + ipStr);
@@ -182,11 +203,11 @@ public final class TcpForwarder implements AutoCloseable {
             throw new IOException("Cellular unavailable");
         }
         return new ConnectResult(
-                connectSocket(RoutePath.CELLULAR, dst, port, CELL_CONNECT_TIMEOUT_MS),
+                connect(ops, RoutePath.CELLULAR, dst, port, CELL_CONNECT_TIMEOUT_MS),
                 RoutePath.CELLULAR);
     }
 
-    private Socket connectSocket(RoutePath path, InetAddress dst, int port, int timeoutMs)
+    static Socket connect(NetworkOps ops, RoutePath path, InetAddress dst, int port, int timeoutMs)
             throws IOException {
         Socket sock = ops.createSocket(path);
         try {
@@ -199,28 +220,25 @@ public final class TcpForwarder implements AutoCloseable {
         }
     }
 
-    private void pumpFromSocket(TcpSession session, Socket sock, RoutePath path) {
+    private void pumpFromSocket(TcpSession session) {
         byte[] buf = new byte[READ_CHUNK_BYTES];
         try {
-            InputStream in = sock.getInputStream();
+            // Delivers nothing for flows that are not watched; a watched one may change socket here.
+            byte[] first = early.awaitResponse(session);
+            RoutePath path = session.activePath;
+            for (int at = 0; at < first.length; at += READ_CHUNK_BYTES) {
+                int end = Math.min(first.length, at + READ_CHUNK_BYTES);
+                deliver(session, path, java.util.Arrays.copyOfRange(first, at, end));
+            }
+            InputStream in = session.socket.getInputStream();
             while (!session.closed) {
                 int n = in.read(buf);
                 if (n < 0) {
-                    synchronized (session.lock) {
-                        if (!session.finSent && !session.closed) {
-                            session.finSent = true;
-                            sendTrackedLocked(session, IpPacket.TCP_FIN | IpPacket.TCP_ACK, null);
-                        }
-                    }
+                    sendFinOnce(session);
                     break;
                 }
                 if (n > 0) {
-                    ops.recordBytes(session.packageName, path, n);
-                    byte[] chunk = java.util.Arrays.copyOf(buf, n);
-                    waitForWindow(session);
-                    if (!session.closed) {
-                        sendTracked(session, IpPacket.TCP_PSH | IpPacket.TCP_ACK, chunk);
-                    }
+                    deliver(session, path, java.util.Arrays.copyOf(buf, n));
                 }
             }
         } catch (IOException e) {
@@ -228,6 +246,23 @@ public final class TcpForwarder implements AutoCloseable {
                 sendRst(session);
             }
             closeSession(session);
+        }
+    }
+
+    private void deliver(TcpSession session, RoutePath path, byte[] chunk) {
+        ops.recordBytes(session.packageName, path, chunk.length);
+        waitForWindow(session);
+        if (!session.closed) {
+            sendTracked(session, IpPacket.TCP_PSH | IpPacket.TCP_ACK, chunk);
+        }
+    }
+
+    private void sendFinOnce(TcpSession session) {
+        synchronized (session.lock) {
+            if (!session.finSent && !session.closed) {
+                session.finSent = true;
+                sendTrackedLocked(session, IpPacket.TCP_FIN | IpPacket.TCP_ACK, null);
+            }
         }
     }
 
@@ -280,6 +315,12 @@ public final class TcpForwarder implements AutoCloseable {
             return;
         }
         byte[] data = pkt.copyPayload(raw);
+        if (session.guard != null) {
+            early.onClientData(session, data);
+            session.clientNextSeq = (session.clientNextSeq + data.length) & 0xFFFFFFFFL;
+            sendAckLocked(session);
+            return;
+        }
         try {
             OutputStream out = sock.getOutputStream();
             out.write(data);
@@ -297,7 +338,11 @@ public final class TcpForwarder implements AutoCloseable {
         if (pkt.tcpSeq == session.clientNextSeq && !session.clientFinSeen) {
             session.clientFinSeen = true;
             session.clientNextSeq = (session.clientNextSeq + 1L) & 0xFFFFFFFFL;
-            session.shutdownOutput();
+            if (session.guard != null) {
+                early.onClientFin(session);
+            } else {
+                session.shutdownOutput();
+            }
         }
         sendAckLocked(session);
     }
@@ -374,6 +419,15 @@ public final class TcpForwarder implements AutoCloseable {
         try {
             sock.close();
         } catch (IOException ignored) {
+        }
+    }
+
+    public void closeCellularSessions() {
+        for (TcpSession session : sessions.values()) {
+            if (session.activePath == RoutePath.CELLULAR) {
+                sendRst(session);
+                closeSession(session);
+            }
         }
     }
 

@@ -10,9 +10,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.LongSupplier;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
@@ -57,12 +59,14 @@ public final class DotClient implements AutoCloseable {
     }
 
     private static final class PooledConn {
+        final RoutePath path;
         final SSLSocket socket;
         final DataInputStream in;
         final DataOutputStream out;
         long lastUsedMs;
 
-        PooledConn(SSLSocket socket, long nowMs) throws IOException {
+        PooledConn(RoutePath path, SSLSocket socket, long nowMs) throws IOException {
+            this.path = path;
             this.socket = socket;
             this.in = new DataInputStream(socket.getInputStream());
             this.out = new DataOutputStream(socket.getOutputStream());
@@ -81,6 +85,7 @@ public final class DotClient implements AutoCloseable {
     private final LongSupplier clockMs;
     private final Object poolLock = new Object();
     private final Map<String, Deque<PooledConn>> pool = new HashMap<>();
+    private final Set<PooledConn> cellularConns = new HashSet<>();
     private volatile boolean closed;
 
     public DotClient(Transport transport) {
@@ -108,7 +113,7 @@ public final class DotClient implements AutoCloseable {
                 break;
             }
             if (existing.socket.isClosed()) {
-                existing.closeQuietly();
+                closeAndUntrack(existing);
                 continue;
             }
             try {
@@ -116,7 +121,7 @@ public final class DotClient implements AutoCloseable {
                 returnConn(poolKey, existing);
                 return res;
             } catch (IOException e) {
-                existing.closeQuietly();
+                closeAndUntrack(existing);
             }
         }
         PooledConn fresh = openConnection(path, host);
@@ -125,7 +130,7 @@ public final class DotClient implements AutoCloseable {
             returnConn(poolKey, fresh);
             return res;
         } catch (IOException e) {
-            fresh.closeQuietly();
+            closeAndUntrack(fresh);
             throw e;
         }
     }
@@ -149,7 +154,7 @@ public final class DotClient implements AutoCloseable {
 
     private void returnConn(String poolKey, PooledConn conn) {
         if (conn.socket.isClosed()) {
-            conn.closeQuietly();
+            closeAndUntrack(conn);
             return;
         }
         PooledConn evicted = null;
@@ -165,7 +170,7 @@ public final class DotClient implements AutoCloseable {
             }
         }
         if (evicted != null) {
-            evicted.closeQuietly();
+            closeAndUntrack(evicted);
         }
     }
 
@@ -188,8 +193,14 @@ public final class DotClient implements AutoCloseable {
             }
             ssl.startHandshake();
             ssl.setSoTimeout(IO_TIMEOUT_MS);
+            PooledConn conn = new PooledConn(path, ssl, clockMs.getAsLong());
+            if (path == RoutePath.CELLULAR) {
+                synchronized (poolLock) {
+                    cellularConns.add(conn);
+                }
+            }
             handedOff = true;
-            return new PooledConn(ssl, clockMs.getAsLong());
+            return conn;
         } finally {
             if (!handedOff) {
                 try {
@@ -226,6 +237,7 @@ public final class DotClient implements AutoCloseable {
                     PooledConn conn = qIt.next();
                     if (conn.socket.isClosed() || now - conn.lastUsedMs >= IDLE_TIMEOUT_MS) {
                         qIt.remove();
+                        cellularConns.remove(conn);
                         toClose.add(conn);
                     }
                 }
@@ -239,6 +251,39 @@ public final class DotClient implements AutoCloseable {
         }
     }
 
+    public void closeCellularConnections() {
+        List<PooledConn> toClose = new ArrayList<>();
+        synchronized (poolLock) {
+            Iterator<Map.Entry<String, Deque<PooledConn>>> mapIt = pool.entrySet().iterator();
+            while (mapIt.hasNext()) {
+                Deque<PooledConn> deque = mapIt.next().getValue();
+                Iterator<PooledConn> qIt = deque.iterator();
+                while (qIt.hasNext()) {
+                    if (qIt.next().path == RoutePath.CELLULAR) {
+                        qIt.remove();
+                    }
+                }
+                if (deque.isEmpty()) {
+                    mapIt.remove();
+                }
+            }
+            toClose.addAll(cellularConns);
+            cellularConns.clear();
+        }
+        for (PooledConn conn : toClose) {
+            conn.closeQuietly();
+        }
+    }
+
+    private void closeAndUntrack(PooledConn conn) {
+        if (conn.path == RoutePath.CELLULAR) {
+            synchronized (poolLock) {
+                cellularConns.remove(conn);
+            }
+        }
+        conn.closeQuietly();
+    }
+
     @Override
     public void close() {
         List<PooledConn> toClose = new ArrayList<>();
@@ -248,6 +293,8 @@ public final class DotClient implements AutoCloseable {
                 toClose.addAll(deque);
             }
             pool.clear();
+            toClose.addAll(cellularConns);
+            cellularConns.clear();
         }
         for (PooledConn conn : toClose) {
             conn.closeQuietly();

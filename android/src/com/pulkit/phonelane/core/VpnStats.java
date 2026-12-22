@@ -16,6 +16,22 @@ public final class VpnStats {
     private final AtomicLong totalWifiBytes = new AtomicLong();
     private final AtomicLong totalCellularBytes = new AtomicLong();
 
+    private int blockCount;
+    private String lastBlockedHost = "";
+
+    public synchronized void recordBlock(String host) {
+        blockCount++;
+        lastBlockedHost = host == null ? "" : host;
+    }
+
+    public synchronized int getBlockCount() {
+        return blockCount;
+    }
+
+    public synchronized String getLastBlockedHost() {
+        return lastBlockedHost;
+    }
+
     public void record(String packageName, RoutePath path, long bytes) {
         if (bytes <= 0) {
             return;
@@ -54,7 +70,9 @@ public final class VpnStats {
         return totalCellularBytes.get();
     }
 
-    public void reset() {
+    public synchronized void reset() {
+        blockCount = 0;
+        lastBlockedHost = "";
         byApp.clear();
         totalWifiBytes.set(0L);
         totalCellularBytes.set(0L);

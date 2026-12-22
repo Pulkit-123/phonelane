@@ -43,6 +43,8 @@ final class TcpSession {
     int clientWindow;
     boolean finSent;
     boolean clientFinSeen;
+    /** Non-null only while a fallback flow on Wi-Fi has had no server byte. Guarded by lock. */
+    EarlyGuard guard;
 
     TcpSession(
             IpPacket.FlowKey flow,

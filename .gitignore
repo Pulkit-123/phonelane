@@ -23,3 +23,13 @@ TIDY.md
 UI.md
 WIN.md
 VPN.md
+V1.md
+# local-only: old stage copies, backups, share zips
+archive/
+share/
+# project notes, kept off the public repo
+CLAUDE.md
+CONTEXT.md
+JOURNAL.md
+FLOW.md
+gate.toml

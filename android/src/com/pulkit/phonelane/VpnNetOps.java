@@ -28,28 +28,37 @@ final class VpnNetOps {
     private final ConnectivityManager cm;
     private final AndroidNetworkBackend backend;
     private final Runnable onCellularUsed;
+    private final Runnable onLimitReached;
 
     VpnNetOps(
             PhoneVpnService service,
             ConnectivityManager cm,
             AndroidNetworkBackend backend,
-            Runnable onCellularUsed) {
+            Runnable onCellularUsed,
+            Runnable onLimitReached) {
         this.service = service;
         this.cm = cm;
         this.backend = backend;
         this.onCellularUsed = onCellularUsed;
+        this.onLimitReached = onLimitReached;
     }
 
     DotClient.Transport dotTransport() {
         return new DotClient.Transport() {
             @Override
             public InetAddress[] resolve(RoutePath path, String host) throws IOException {
+                if (path == RoutePath.CELLULAR && VpnState.isMonthlyLimitReachedFast()) {
+                    throw new IOException("Monthly mobile data limit reached");
+                }
                 markCellularIfUsed(path);
                 return backend.resolve(path, host);
             }
 
             @Override
             public Socket createSocket(RoutePath path) throws IOException {
+                if (path == RoutePath.CELLULAR && VpnState.isMonthlyLimitReachedFast()) {
+                    throw new IOException("Monthly mobile data limit reached");
+                }
                 markCellularIfUsed(path);
                 Socket s = backend.createSocket(path);
                 service.protect(s);
@@ -67,7 +76,7 @@ final class VpnNetOps {
 
             @Override
             public boolean isCellularAvailable() {
-                return backend.isCellularAvailable();
+                return backend.isCellularAvailable() && !VpnState.isMonthlyLimitReachedFast();
             }
 
             @Override
@@ -78,6 +87,14 @@ final class VpnNetOps {
             @Override
             public byte[] forwardPlainDns(byte[] query) throws IOException {
                 return sendPlainUdpDns(query);
+            }
+
+            @Override
+            public void recordCellularBytes(long bytes) {
+                VpnState.recordDnsCellularBytesFast(bytes);
+                if (VpnState.isMonthlyLimitReachedFast()) {
+                    onLimitReached.run();
+                }
             }
         };
     }
@@ -109,7 +126,7 @@ final class VpnNetOps {
 
             @Override
             public boolean isCellularAvailable() {
-                return backend.isCellularAvailable();
+                return backend.isCellularAvailable() && !VpnState.isMonthlyLimitReachedFast();
             }
 
             @Override
@@ -119,6 +136,9 @@ final class VpnNetOps {
 
             @Override
             public Socket createSocket(RoutePath path) throws IOException {
+                if (path == RoutePath.CELLULAR && VpnState.isMonthlyLimitReachedFast()) {
+                    throw new IOException("Monthly mobile data limit reached");
+                }
                 markCellularIfUsed(path);
                 Socket s = backend.createSocket(path);
                 service.protect(s);
@@ -136,6 +156,15 @@ final class VpnNetOps {
             public void recordBytes(String pkg, RoutePath path, long bytes) {
                 markCellularIfUsed(path);
                 VpnState.getStats().record(pkg, path, bytes);
+                VpnState.recordAppBytesFast(pkg, path, bytes);
+                if (path == RoutePath.CELLULAR && VpnState.isMonthlyLimitReachedFast()) {
+                    onLimitReached.run();
+                }
+            }
+
+            @Override
+            public void recordBlock(String host) {
+                VpnState.getStats().recordBlock(host);
             }
         };
     }
@@ -159,6 +188,7 @@ final class VpnNetOps {
             @Override
             public void recordBytes(String pkg, RoutePath path, long bytes) {
                 VpnState.getStats().record(pkg, path, bytes);
+                VpnState.recordAppBytesFast(pkg, path, bytes);
             }
         };
     }

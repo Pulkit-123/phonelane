@@ -169,14 +169,22 @@ final class AppsTabHelper {
         if (!running && !err.isEmpty()) {
             detailText.setText(err);
         } else {
+            String limitNote = VpnState.isMonthlyLimitReached(activity) ? " \u00b7 Mobile limit reached" : "";
             detailText.setText("Last DNS: " + VpnState.getLastDnsPath()
                     + " \u00b7 Mobile: " + UiFormat.formatBytes(mobileBytes)
-                    + " \u00b7 Wi-Fi: " + UiFormat.formatBytes(wifiBytes));
+                    + " \u00b7 Wi-Fi: " + UiFormat.formatBytes(wifiBytes)
+                    + blockSummary() + limitNote);
         }
         toggleBtn.setText(running ? R.string.stop_service : R.string.start_service);
         toggleBtn.setBackground(ThemePalette.roundedRect(
                 running ? palette.stopBg : palette.primary, dp(20)));
         toggleBtn.setTextColor(running ? palette.onStop : palette.onPrimary);
+    }
+
+    private static String blockSummary() {
+        int blocks = VpnState.getStats().getBlockCount();
+        return blocks == 0 ? "" : " \u00b7 Blocks: " + blocks
+                + " (last " + VpnState.getStats().getLastBlockedHost() + ")";
     }
 
     void refreshListAndCounts() {
@@ -264,6 +272,7 @@ final class AppsTabHelper {
         header.addView(titles, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         sheet.addView(header);
+        addSheetUsageLine(sheet, app.packageName);
 
         boolean providerSet = !VpnState.getProviderHost(activity).isEmpty();
         addSheetSwitch(sheet, "Private DNS",
@@ -301,6 +310,20 @@ final class AppsTabHelper {
                     host.onRebuildVpnIfRunning();
                 });
         return sheet;
+    }
+
+    private void addSheetUsageLine(LinearLayout sheet, String packageName) {
+        long wifi = VpnState.getAppMonthlyWifiBytes(activity, packageName);
+        long mobile = VpnState.getAppMonthlyMobileBytes(activity, packageName);
+        TextView usage = new TextView(activity);
+        usage.setText("This month: Wi-Fi " + UiFormat.formatBytes(wifi)
+                + " \u00b7 Mobile " + UiFormat.formatBytes(mobile));
+        usage.setTextSize(12);
+        usage.setTextColor(palette.muted);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        sheet.addView(usage, lp);
     }
 
     private interface SwitchHandler {

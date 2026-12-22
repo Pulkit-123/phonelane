@@ -3,17 +3,31 @@ package com.pulkit.phonelane;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.provider.Settings;
+import com.pulkit.phonelane.core.MonthlyUsageStore;
+import com.pulkit.phonelane.core.RoutePath;
+import com.pulkit.phonelane.core.VpnLifecyclePolicy;
 import com.pulkit.phonelane.core.VpnStats;
+import java.time.YearMonth;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
-/** Persistent per-app VPN settings, provider hostname, and runtime counters. */
+/** Persistent per-app VPN settings, monthly usage, limits, and runtime counters. */
 public final class VpnState {
     private static final String PREFS_NAME = "phonelane_vpn_prefs";
     private static final String KEY_PROVIDER = "vpn_provider";
     private static final String KEY_DNS_APPS = "vpn_dns_apps";
     private static final String KEY_FALLBACK_APPS = "vpn_fallback_apps";
     private static final String KEY_DNS_CELL_BYTES = "vpn_dns_cell_bytes";
+    private static final String KEY_MONTHLY_USAGE_JSON = "vpn_monthly_usage_json";
+    private static final String KEY_MONTHLY_LIMIT_MB = "vpn_monthly_limit_mb";
+    private static final String KEY_LIMIT_NOTIFIED_MONTH = "vpn_limit_notified_month";
+    private static final String KEY_ROUTING_ENABLED = "vpn_routing_enabled";
+    private static final String KEY_FIRST_RUN_SHOWN = "vpn_first_run_shown";
+    private static final String KEY_FIRST_RUN_ACCEPTED = "vpn_first_run_accepted";
+    private static final String KEY_NOTIF_PROMPTED_ON_START = "vpn_notif_prompted_on_start";
 
     private static volatile boolean loaded;
     private static volatile boolean running;
@@ -22,9 +36,24 @@ public final class VpnState {
     private static volatile String providerHost = "";
     private static volatile long savedDnsCellularBytes;
     private static volatile long sessionDnsCellularBytes;
+    private static volatile long monthlyLimitMb;
+    private static volatile String limitNotifiedMonth = "";
+    private static volatile boolean routingEnabled;
+    private static volatile boolean firstRunShown;
+    private static volatile boolean firstRunAccepted;
+    private static volatile boolean notifPromptedOnStart;
+    private static volatile boolean usageDirty;
+    private static volatile boolean pendingDirty;
+    private static volatile long committedMobileBytes;
+    private static MonthlyUsageStore monthlyUsage;
     private static final Set<String> dnsApps = new HashSet<>();
     private static final Set<String> fallbackApps = new HashSet<>();
     private static final VpnStats STATS = new VpnStats();
+    private static final AtomicLong pendingTotalMobile = new AtomicLong();
+    private static final AtomicLong pendingDnsMobile = new AtomicLong();
+    private static final AtomicLong pendingOtherWifi = new AtomicLong();
+    private static final AtomicLong pendingOtherMobile = new AtomicLong();
+    private static final Map<String, VpnStats.AppBytes> pendingByApp = new ConcurrentHashMap<>();
 
     private VpnState() {}
 
@@ -47,6 +76,15 @@ public final class VpnState {
         fallbackApps.clear();
         fallbackApps.addAll(prefs.getStringSet(KEY_FALLBACK_APPS, new HashSet<>()));
         savedDnsCellularBytes = prefs.getLong(KEY_DNS_CELL_BYTES, 0L);
+        String nowMonth = currentMonth();
+        monthlyUsage = MonthlyUsageStore.fromJson(prefs.getString(KEY_MONTHLY_USAGE_JSON, ""), nowMonth);
+        committedMobileBytes = monthlyUsage.getTotalMobileBytes();
+        monthlyLimitMb = Math.max(0L, prefs.getLong(KEY_MONTHLY_LIMIT_MB, 0L));
+        limitNotifiedMonth = prefs.getString(KEY_LIMIT_NOTIFIED_MONTH, "");
+        routingEnabled = prefs.getBoolean(KEY_ROUTING_ENABLED, false);
+        firstRunShown = prefs.getBoolean(KEY_FIRST_RUN_SHOWN, false);
+        firstRunAccepted = prefs.getBoolean(KEY_FIRST_RUN_ACCEPTED, false);
+        notifPromptedOnStart = prefs.getBoolean(KEY_NOTIF_PROMPTED_ON_START, false);
         loaded = true;
     }
 
@@ -163,6 +201,224 @@ public final class VpnState {
 
     public static VpnStats getStats() {
         return STATS;
+    }
+
+    /** Lock-free hot-path recording; drained into MonthlyUsageStore during maintenance/flush. */
+    public static void recordAppBytesFast(String packageName, RoutePath path, long bytes) {
+        if (bytes <= 0L) {
+            return;
+        }
+        boolean mobile = path == RoutePath.CELLULAR;
+        if (packageName == null || packageName.isEmpty()) {
+            if (mobile) {
+                pendingOtherMobile.addAndGet(bytes);
+            } else {
+                pendingOtherWifi.addAndGet(bytes);
+            }
+        } else {
+            VpnStats.AppBytes entry =
+                    pendingByApp.computeIfAbsent(packageName, k -> new VpnStats.AppBytes());
+            if (mobile) {
+                entry.cellularBytes.addAndGet(bytes);
+            } else {
+                entry.wifiBytes.addAndGet(bytes);
+            }
+        }
+        if (mobile) {
+            pendingTotalMobile.addAndGet(bytes);
+        }
+        pendingDirty = true;
+    }
+
+    /** Lock-free hot-path DNS cellular byte recording. */
+    public static void recordDnsCellularBytesFast(long deltaBytes) {
+        if (deltaBytes <= 0L) {
+            return;
+        }
+        pendingDnsMobile.addAndGet(deltaBytes);
+        pendingTotalMobile.addAndGet(deltaBytes);
+        pendingDirty = true;
+    }
+
+    /** Lock-free check including unflushed bytes; avoids YearMonth.now on every chunk. */
+    public static boolean isMonthlyLimitReachedFast() {
+        return VpnLifecyclePolicy.isMonthlyLimitReached(
+                committedMobileBytes + pendingTotalMobile.get(), monthlyLimitMb);
+    }
+
+    public static synchronized long getAppMonthlyWifiBytes(Context context, String packageName) {
+        ensureLoaded(context);
+        syncMonthAndPendingLocked(context);
+        return monthlyUsage.getAppWifiBytes(packageName);
+    }
+
+    public static synchronized long getAppMonthlyMobileBytes(Context context, String packageName) {
+        ensureLoaded(context);
+        syncMonthAndPendingLocked(context);
+        return monthlyUsage.getAppMobileBytes(packageName);
+    }
+
+    public static synchronized long getTotalMonthlyWifiBytes(Context context) {
+        ensureLoaded(context);
+        syncMonthAndPendingLocked(context);
+        return monthlyUsage.getTotalWifiBytes();
+    }
+
+    public static synchronized long getTotalMonthlyMobileBytes(Context context) {
+        ensureLoaded(context);
+        syncMonthAndPendingLocked(context);
+        return monthlyUsage.getTotalMobileBytes();
+    }
+
+    public static synchronized void flushUsageIfDirty(Context context) {
+        if (!loaded || (!usageDirty && !pendingDirty)) {
+            return;
+        }
+        flushUsage(context);
+    }
+
+    public static synchronized void flushUsage(Context context) {
+        ensureLoaded(context);
+        syncMonthAndPendingLocked(context);
+        prefs(context).edit().putString(KEY_MONTHLY_USAGE_JSON, monthlyUsage.toJson()).apply();
+        usageDirty = false;
+    }
+
+    public static synchronized long getMonthlyLimitMb(Context context) {
+        ensureLoaded(context);
+        return monthlyLimitMb;
+    }
+
+    public static synchronized void setMonthlyLimitMb(Context context, long limitMb) {
+        ensureLoaded(context);
+        monthlyLimitMb = Math.max(0L, limitMb);
+        SharedPreferences.Editor ed = prefs(context).edit().putLong(KEY_MONTHLY_LIMIT_MB, monthlyLimitMb);
+        if (!isMonthlyLimitReached(context)) {
+            limitNotifiedMonth = "";
+            ed.putString(KEY_LIMIT_NOTIFIED_MONTH, "");
+        }
+        ed.apply();
+    }
+
+    public static synchronized boolean isMonthlyLimitReached(Context context) {
+        ensureLoaded(context);
+        syncMonthAndPendingLocked(context);
+        return VpnLifecyclePolicy.isMonthlyLimitReached(
+                monthlyUsage.getTotalMobileBytes(), monthlyLimitMb);
+    }
+
+    public static synchronized boolean consumeLimitNotification(Context context) {
+        ensureLoaded(context);
+        String month = syncMonthAndPendingLocked(context);
+        if (!VpnLifecyclePolicy.shouldNotifyLimitReached(
+                monthlyUsage.getTotalMobileBytes(), monthlyLimitMb, limitNotifiedMonth, month)) {
+            return false;
+        }
+        limitNotifiedMonth = month;
+        prefs(context).edit().putString(KEY_LIMIT_NOTIFIED_MONTH, month).apply();
+        return true;
+    }
+
+    public static synchronized boolean wasRoutingEnabled(Context context) {
+        ensureLoaded(context);
+        return routingEnabled;
+    }
+
+    public static synchronized void setRoutingEnabled(Context context, boolean enabled) {
+        ensureLoaded(context);
+        routingEnabled = enabled;
+        prefs(context).edit().putBoolean(KEY_ROUTING_ENABLED, enabled).apply();
+    }
+
+    public static synchronized boolean isFirstRunShown(Context context) {
+        ensureLoaded(context);
+        return firstRunShown;
+    }
+
+    public static synchronized boolean isFirstRunAccepted(Context context) {
+        ensureLoaded(context);
+        return firstRunAccepted;
+    }
+
+    public static synchronized void setFirstRunDecision(Context context, boolean accepted) {
+        ensureLoaded(context);
+        firstRunShown = true;
+        firstRunAccepted = accepted;
+        prefs(context).edit()
+                .putBoolean(KEY_FIRST_RUN_SHOWN, true)
+                .putBoolean(KEY_FIRST_RUN_ACCEPTED, accepted)
+                .apply();
+    }
+
+    public static synchronized boolean wasNotificationPromptedOnStart(Context context) {
+        ensureLoaded(context);
+        return notifPromptedOnStart;
+    }
+
+    public static synchronized void markNotificationPromptedOnStart(Context context) {
+        ensureLoaded(context);
+        notifPromptedOnStart = true;
+        prefs(context).edit().putBoolean(KEY_NOTIF_PROMPTED_ON_START, true).apply();
+    }
+
+    private static String syncMonthAndPendingLocked(Context context) {
+        String nowMonth = currentMonth();
+        if (monthlyUsage.rolloverIfNeeded(nowMonth)) {
+            limitNotifiedMonth = "";
+            usageDirty = false;
+            committedMobileBytes = 0L;
+            prefs(context).edit()
+                    .putString(KEY_MONTHLY_USAGE_JSON, monthlyUsage.toJson())
+                    .putString(KEY_LIMIT_NOTIFIED_MONTH, "")
+                    .apply();
+        }
+        drainPendingLocked(nowMonth);
+        return nowMonth;
+    }
+
+    private static void drainPendingLocked(String nowMonth) {
+        boolean changed = false;
+        long dnsDelta = pendingDnsMobile.getAndSet(0L);
+        if (dnsDelta > 0L) {
+            monthlyUsage.recordDnsMobile(nowMonth, dnsDelta);
+            changed = true;
+        }
+        long otherW = pendingOtherWifi.getAndSet(0L);
+        if (otherW > 0L) {
+            monthlyUsage.record(nowMonth, "", RoutePath.NORMAL, otherW);
+            changed = true;
+        }
+        long otherM = pendingOtherMobile.getAndSet(0L);
+        if (otherM > 0L) {
+            monthlyUsage.record(nowMonth, "", RoutePath.CELLULAR, otherM);
+            changed = true;
+        }
+        long drainedMobile = dnsDelta + otherM;
+        for (Map.Entry<String, VpnStats.AppBytes> e : pendingByApp.entrySet()) {
+            long w = e.getValue().wifiBytes.getAndSet(0L);
+            long m = e.getValue().cellularBytes.getAndSet(0L);
+            if (w > 0L) {
+                monthlyUsage.record(nowMonth, e.getKey(), RoutePath.NORMAL, w);
+                changed = true;
+            }
+            if (m > 0L) {
+                monthlyUsage.record(nowMonth, e.getKey(), RoutePath.CELLULAR, m);
+                drainedMobile += m;
+                changed = true;
+            }
+        }
+        if (drainedMobile > 0L) {
+            pendingTotalMobile.addAndGet(-drainedMobile);
+        }
+        if (changed) {
+            usageDirty = true;
+        }
+        pendingDirty = false;
+        committedMobileBytes = monthlyUsage.getTotalMobileBytes();
+    }
+
+    private static String currentMonth() {
+        return YearMonth.now().toString();
     }
 
     private static String cleanHost(String raw) {

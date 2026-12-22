@@ -98,7 +98,7 @@ public final class IpPacket {
             return null;
         }
         int totalLen = readU16(buf, 2);
-        if (totalLen < ihl || totalLen > len) {
+        if (totalLen < ihl || totalLen > len || (readU16(buf, 6) & 0x3FFF) != 0) {
             return null;
         }
         int proto = buf[9] & 0xFF;
@@ -148,6 +148,9 @@ public final class IpPacket {
     public static byte[] buildUdp(FlowKey flow, byte[] payload) {
         int payLen = payload == null ? 0 : payload.length;
         int totalLen = 28 + payLen;
+        if (totalLen > 65535) {
+            throw new IllegalArgumentException("UDP packet too large: " + totalLen);
+        }
         byte[] pkt = new byte[totalLen];
         writeIpv4Header(pkt, totalLen, PROTO_UDP, flow.srcIp, flow.dstIp);
         writeU16(pkt, 20, flow.srcPort);
@@ -165,6 +168,9 @@ public final class IpPacket {
             FlowKey flow, long seq, long ack, int flags, int window, byte[] payload) {
         int payLen = payload == null ? 0 : payload.length;
         int totalLen = 40 + payLen;
+        if (totalLen > 65535) {
+            throw new IllegalArgumentException("TCP packet too large: " + totalLen);
+        }
         byte[] pkt = new byte[totalLen];
         writeIpv4Header(pkt, totalLen, PROTO_TCP, flow.srcIp, flow.dstIp);
         writeU16(pkt, 20, flow.srcPort);
@@ -231,19 +237,36 @@ public final class IpPacket {
     }
 
     public static int ipv4ToInt(String ip) {
-        String[] parts = ip.split("\\.");
+        if (ip == null) {
+            throw new IllegalArgumentException("Null IPv4");
+        }
+        String[] parts = ip.split("\\.", -1);
         if (parts.length != 4) {
             throw new IllegalArgumentException("Invalid IPv4: " + ip);
         }
         int out = 0;
         for (String p : parts) {
-            int octet = Integer.parseInt(p);
-            if (octet < 0 || octet > 255) {
-                throw new IllegalArgumentException("Invalid IPv4 octet: " + ip);
-            }
+            int octet = parseOctet(p, ip);
             out = (out << 8) | octet;
         }
         return out;
+    }
+
+    private static int parseOctet(String part, String ip) {
+        if (part.isEmpty() || part.length() > 3) {
+            throw new IllegalArgumentException("Invalid IPv4 octet: " + ip);
+        }
+        for (int i = 0; i < part.length(); i++) {
+            char c = part.charAt(i);
+            if (c < '0' || c > '9') {
+                throw new IllegalArgumentException("Invalid IPv4 octet: " + ip);
+            }
+        }
+        int octet = Integer.parseInt(part);
+        if (octet > 255) {
+            throw new IllegalArgumentException("Invalid IPv4 octet: " + ip);
+        }
+        return octet;
     }
 
     public static String intToIpv4(int ip) {

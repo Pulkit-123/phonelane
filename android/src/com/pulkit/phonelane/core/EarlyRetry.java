@@ -8,6 +8,7 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.LongSupplier;
 
 /**
@@ -82,8 +83,12 @@ final class EarlyRetry {
             guard.sni = hello.sni;
             if (hello.sni != null && !probe.isCleared(guard.wifiKey, hello.sni)) {
                 guard.paused = true;
-                executor.execute(() -> checkSite(session, guard, hello.sni));
-                return;
+                try {
+                    executor.execute(() -> checkSite(session, guard, hello.sni));
+                    return;
+                } catch (RejectedExecutionException rejected) {
+                    guard.paused = false;
+                }
             }
         }
         guard.flush(session, ops, clockMs.getAsLong());
@@ -101,6 +106,7 @@ final class EarlyRetry {
         }
         synchronized (session.lock) {
             guard.paused = false;
+            session.lock.notifyAll();
             if (session.closed || session.guard != guard) {
                 closeQuietly(cellular);
                 return;
@@ -146,8 +152,7 @@ final class EarlyRetry {
                     response.write(buf, 0, n);
                     byte[] ready = onResponse(session, sock, response.toByteArray());
                     if (ready != null) {
-                        // The pump reads this socket next and must not inherit a polling timeout.
-                        session.socket.setSoTimeout(0);
+                        clearSocketTimeout(session);
                         return ready;
                     }
                 } else if (response.size() > 0 || !retryOnMobile(session, sock)) {
@@ -170,10 +175,20 @@ final class EarlyRetry {
         return NOTHING;
     }
 
+    private static void clearSocketTimeout(TcpSession session) throws IOException {
+        synchronized (session.lock) {
+            if (!session.closed && session.socket != null) {
+                session.socket.setSoTimeout(0);
+            }
+        }
+    }
+
     private byte[] stopWatching(TcpSession session, ByteArrayOutputStream response) throws IOException {
         synchronized (session.lock) {
             session.guard = null;
-            session.socket.setSoTimeout(0);
+            if (!session.closed && session.socket != null) {
+                session.socket.setSoTimeout(0);
+            }
         }
         return response.toByteArray();
     }
@@ -213,6 +228,7 @@ final class EarlyRetry {
         }
         synchronized (session.lock) {
             guard.paused = false;
+            session.lock.notifyAll();
             // Checked again: the app may have sent more while we were connecting.
             if (cellular == null || session.closed || session.guard != guard
                     || !ReplayGuard.isReplayable(guard.bytes())) {
@@ -293,6 +309,7 @@ final class EarlyRetry {
         synchronized (session.lock) {
             better = better && !session.closed && session.guard == guard;
             guard.paused = false;
+            session.lock.notifyAll();
             if (better) {
                 moveTo(session, guard, cellular, request.length);
             } else {

@@ -109,6 +109,18 @@ public final class ProxyConfig {
         return false;
     }
 
+    public boolean isLaptopPaired(String laptopId) {
+        if (laptopId == null || laptopId.isEmpty()) {
+            return false;
+        }
+        for (PairedLaptop item : laptops) {
+            if (laptopId.equals(item.getId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public synchronized void setLaptopOwner(String laptopId, boolean owner) {
         for (PairedLaptop item : laptops) {
             if (item.getId().equals(laptopId)) {
@@ -135,7 +147,7 @@ public final class ProxyConfig {
         return LaptopStore.isFriendLimitReached(laptop, friendLimitMb);
     }
 
-    public void setDayKeySupplier(Supplier<String> supplier) {
+    public synchronized void setDayKeySupplier(Supplier<String> supplier) {
         if (supplier != null) {
             this.dayKeySupplier = supplier;
             this.currentDayKey = supplier.get();

@@ -69,13 +69,17 @@ public final class HttpMessages {
             return null;
         }
         String[] parts = lines[0].split(" ", 3);
-        if (parts.length != 3) {
+        if (parts.length != 3 || parts[0].isEmpty() || parts[1].isEmpty()
+                || !parts[2].startsWith("HTTP/") || hasCrOrLf(lines[0])) {
             throw new IOException("Malformed request line");
         }
         Map<String, String> headers = new LinkedHashMap<>();
         Map<String, String> rawNames = new LinkedHashMap<>();
         for (int i = 1; i < lines.length; i++) {
             String line = lines[i];
+            if (hasCrOrLf(line)) {
+                throw new IOException("Invalid CR/LF in header");
+            }
             int colon = line.indexOf(':');
             if (colon <= 0) {
                 continue;
@@ -89,13 +93,20 @@ public final class HttpMessages {
         return new ParsedRequest(parts[0], parts[1], parts[2], headers, rawNames);
     }
 
+    private static boolean hasCrOrLf(String s) {
+        return s.indexOf('\r') >= 0 || s.indexOf('\n') >= 0;
+    }
+
     private static String readHeaderBlock(InputStream in) throws IOException {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         int state = 0;
         while (buf.size() < MAX_HEADER_BYTES) {
             int b = in.read();
             if (b < 0) {
-                return buf.size() == 0 ? null : buf.toString(StandardCharsets.ISO_8859_1);
+                if (buf.size() == 0) {
+                    return null;
+                }
+                throw new IOException("Truncated HTTP headers");
             }
             buf.write(b);
             state = nextCrlfState(state, b);
@@ -127,6 +138,9 @@ public final class HttpMessages {
                 return null;
             }
             String host = target.substring(1, close);
+            if (host.isEmpty() || hasControlOrSpace(host)) {
+                return null;
+            }
             Integer port = parsePort(target.substring(close + 2));
             return port == null ? null : new HostPort(host, port, target);
         }
@@ -134,8 +148,21 @@ public final class HttpMessages {
         if (colon <= 0 || colon + 1 >= target.length()) {
             return null;
         }
+        String host = target.substring(0, colon);
+        if (hasControlOrSpace(host)) {
+            return null;
+        }
         Integer port = parsePort(target.substring(colon + 1));
-        return port == null ? null : new HostPort(target.substring(0, colon), port, target);
+        return port == null ? null : new HostPort(host, port, target);
+    }
+
+    private static boolean hasControlOrSpace(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) <= ' ') {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static HostPort parsePlainHttpTarget(String target) {
@@ -267,9 +294,12 @@ public final class HttpMessages {
                 .append(",\"customHostCount\":").append(hostCount);
         if (laptop != null) {
             boolean limitReached = config.isLimitReached(laptop);
-            long limitBytes = (laptop.isOwner() || config.getFriendLimitMb() <= 0L)
+            long friendMb = config.getFriendLimitMb();
+            long limitBytes = (laptop.isOwner() || friendMb <= 0L)
                     ? 0L
-                    : config.getFriendLimitMb() * LaptopStore.BYTES_PER_MB;
+                    : (friendMb >= Long.MAX_VALUE / LaptopStore.BYTES_PER_MB
+                            ? Long.MAX_VALUE
+                            : friendMb * LaptopStore.BYTES_PER_MB);
             sb.append(",\"limitReached\":").append(limitReached)
                     .append(",\"laptopBytesToday\":").append(laptop.getBytesToday())
                     .append(",\"laptopLimitBytes\":").append(limitBytes)

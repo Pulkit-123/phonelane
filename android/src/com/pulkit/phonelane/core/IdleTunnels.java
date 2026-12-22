@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.Socket;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Open tunnels and when each last carried data. Silent ones are closed so that mobile data
@@ -13,7 +14,7 @@ final class IdleTunnels {
     static final class Tunnel {
         private final Socket client;
         private final Socket upstream;
-        private volatile long lastByteMs = System.currentTimeMillis();
+        private volatile long lastByteNs = System.nanoTime();
 
         private Tunnel(Socket client, Socket upstream) {
             this.client = client;
@@ -21,7 +22,7 @@ final class IdleTunnels {
         }
 
         void touch() {
-            lastByteMs = System.currentTimeMillis();
+            lastByteNs = System.nanoTime();
         }
     }
 
@@ -39,10 +40,10 @@ final class IdleTunnels {
 
     /** Closes every tunnel silent for at least idleMs and returns how many. */
     int closeSilent(long idleMs) {
-        long cutoff = System.currentTimeMillis() - idleMs;
+        long cutoffNs = System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(Math.max(0L, idleMs));
         int closed = 0;
         for (Tunnel tunnel : open) {
-            if (tunnel.lastByteMs <= cutoff && open.remove(tunnel)) {
+            if (cutoffNs - tunnel.lastByteNs >= 0L && open.remove(tunnel)) {
                 close(tunnel.upstream);
                 close(tunnel.client);
                 closed++;

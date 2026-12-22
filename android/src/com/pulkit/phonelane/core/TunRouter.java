@@ -1,6 +1,7 @@
 package com.pulkit.phonelane.core;
 
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 
 /** Dispatches TUN IPv4 packets to DNS, TCP, or UDP forwarders. */
 public final class TunRouter {
@@ -48,7 +49,10 @@ public final class TunRouter {
                 && pkt.flow.dstIp == VPN_DNS_IP
                 && pkt.flow.dstPort == DNS_PORT) {
             byte[] query = pkt.copyPayload(raw);
-            executor.execute(() -> handleDns(pkt.flow, query));
+            try {
+                executor.execute(() -> handleDns(pkt.flow, query));
+            } catch (RejectedExecutionException ignored) {
+            }
             return;
         }
         if (!routeAllTraffic) {

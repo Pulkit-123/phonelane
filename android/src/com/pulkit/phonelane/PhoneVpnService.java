@@ -60,6 +60,7 @@ public final class PhoneVpnService extends VpnService {
     private volatile boolean running;
     private volatile boolean userInitiatedStop;
     private volatile long lastCellularUseMs;
+    private volatile String lastNotifBody = "";
 
     @Override
     public void onCreate() {
@@ -142,7 +143,9 @@ public final class PhoneVpnService extends VpnService {
         VpnState.setRunning(true);
         running = true;
         PhoneTileService.requestSync(this);
-        tunReaderThread = new Thread(this::readTunLoop, "phonelane-tun");
+        final ParcelFileDescriptor localFd = tunFd;
+        final TunRouter localRouter = tunRouter;
+        tunReaderThread = new Thread(() -> readTunLoop(localFd, localRouter), "phonelane-tun");
         tunReaderThread.start();
         updateNotification();
     }
@@ -164,7 +167,11 @@ public final class PhoneVpnService extends VpnService {
             } catch (PackageManager.NameNotFoundException ignored) {
             }
         }
-        return builder.establish();
+        try {
+            return builder.establish();
+        } catch (SecurityException | IllegalStateException e) {
+            return null;
+        }
     }
 
     private void initComponents(ParcelFileDescriptor fd, boolean routeAll) {
@@ -193,16 +200,19 @@ public final class PhoneVpnService extends VpnService {
         maintenancePool.scheduleWithFixedDelay(this::runMaintenance, 1, 1, TimeUnit.SECONDS);
     }
 
-    private void readTunLoop() {
+    private void readTunLoop(ParcelFileDescriptor fd, TunRouter router) {
+        if (fd == null || router == null) {
+            return;
+        }
         byte[] buf = new byte[TUN_MTU + 64];
-        try (FileInputStream in = new FileInputStream(tunFd.getFileDescriptor())) {
+        try (FileInputStream in = new FileInputStream(fd.getFileDescriptor())) {
             while (running) {
                 int n = in.read(buf);
                 if (n < 0) {
                     break;
                 }
                 if (n > 0) {
-                    tunRouter.routePacket(buf, n);
+                    router.routePacket(buf, n);
                 }
             }
         } catch (IOException ignored) {
@@ -210,12 +220,16 @@ public final class PhoneVpnService extends VpnService {
     }
 
     private void writeTunPacket(byte[] packet) {
-        if (!running || tunOut == null) {
+        if (!running) {
             return;
         }
         synchronized (tunWriteLock) {
+            FileOutputStream out = tunOut;
+            if (!running || out == null) {
+                return;
+            }
             try {
-                tunOut.write(packet);
+                out.write(packet);
             } catch (IOException ignored) {
             }
         }
@@ -278,6 +292,7 @@ public final class PhoneVpnService extends VpnService {
 
     private void stopPipeline() {
         running = false;
+        lastNotifBody = "";
         if (maintenancePool != null) {
             maintenancePool.shutdownNow();
             maintenancePool = null;
@@ -328,13 +343,18 @@ public final class PhoneVpnService extends VpnService {
 
     private void updateNotification() {
         NotificationManager nm = getSystemService(NotificationManager.class);
-        if (nm != null && running) {
-            String body = "DNS: " + VpnState.getLastDnsPath()
-                    + " \u00b7 Mobile: " + UiFormat.formatBytes(
-                            VpnState.getTotalDnsCellularBytes(this)
-                                    + VpnState.getStats().getTotalCellularBytes());
-            nm.notify(NOTIF_ID, buildNotification(body));
+        if (nm == null || !running) {
+            return;
         }
+        String body = "DNS: " + VpnState.getLastDnsPath()
+                + " \u00b7 Mobile: " + UiFormat.formatBytes(
+                        VpnState.getTotalDnsCellularBytes(this)
+                                + VpnState.getStats().getTotalCellularBytes());
+        if (body.equals(lastNotifBody)) {
+            return;
+        }
+        lastNotifBody = body;
+        nm.notify(NOTIF_ID, buildNotification(body));
     }
 
     private Notification buildNotification(String body) {
@@ -352,6 +372,8 @@ public final class PhoneVpnService extends VpnService {
                 .setContentText(body)
                 .setSmallIcon(R.drawable.ic_stat_phonelane)
                 .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
                 .setContentIntent(openPi)
                 .addAction(new Notification.Action.Builder(
                         Icon.createWithResource(this, R.drawable.ic_stat_phonelane),

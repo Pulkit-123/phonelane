@@ -74,7 +74,7 @@ final class TcpSession {
 
     void ackUpTo(long ackNum) {
         long clean = ackNum & 0xFFFFFFFFL;
-        if (seqLessThan(serverAcked, clean)) {
+        if (seqLessThan(serverAcked, clean) && seqLessOrEqual(clean, serverSeq)) {
             serverAcked = clean;
         }
         while (!unacked.isEmpty()) {
@@ -98,11 +98,12 @@ final class TcpSession {
     }
 
     void closeQuietly() {
-        closed = true;
+        Socket s;
         synchronized (lock) {
+            closed = true;
+            s = socket;
             lock.notifyAll();
         }
-        Socket s = socket;
         if (s != null) {
             try {
                 s.close();

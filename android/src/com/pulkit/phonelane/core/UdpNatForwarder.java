@@ -8,6 +8,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.LongSupplier;
 
 /** Pure Java UDP NAT forwarder with 60s idle timeout; drops UDP/443 for fallback apps. */
@@ -96,7 +97,13 @@ public final class UdpNatForwarder implements AutoCloseable {
                 sock.close();
                 return prev;
             }
-            executor.execute(() -> pumpReplies(flow, entry));
+            try {
+                executor.execute(() -> pumpReplies(flow, entry));
+            } catch (RejectedExecutionException rejected) {
+                nat.remove(flow, entry);
+                sock.close();
+                return null;
+            }
             return entry;
         } catch (IOException e) {
             return null;

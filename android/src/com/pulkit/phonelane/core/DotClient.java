@@ -105,6 +105,9 @@ public final class DotClient implements AutoCloseable {
         if (providerHost == null || providerHost.trim().isEmpty()) {
             throw new IOException("Empty DoT provider");
         }
+        if (dnsQuery == null || dnsQuery.length < 1 || dnsQuery.length > 65535) {
+            throw new IOException("Invalid DNS query length");
+        }
         String host = providerHost.trim();
         String poolKey = networkKey + "|" + host + "|" + path.name();
         while (true) {
@@ -194,8 +197,11 @@ public final class DotClient implements AutoCloseable {
             ssl.startHandshake();
             ssl.setSoTimeout(IO_TIMEOUT_MS);
             PooledConn conn = new PooledConn(path, ssl, clockMs.getAsLong());
-            if (path == RoutePath.CELLULAR) {
-                synchronized (poolLock) {
+            synchronized (poolLock) {
+                if (closed) {
+                    throw new IOException("DotClient is closed");
+                }
+                if (path == RoutePath.CELLULAR) {
                     cellularConns.add(conn);
                 }
             }

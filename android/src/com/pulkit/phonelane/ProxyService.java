@@ -40,6 +40,7 @@ public final class ProxyService extends Service {
     private NsdManager nsdManager;
     private NsdManager.RegistrationListener nsdListener;
     private volatile boolean nsdRegistered;
+    private volatile boolean destroyed;
     private volatile String lastNotifKey = "";
     private static final long WAKE_HOLD_MS = 45_000L;
     private static final long WAKE_RENEW_EVERY_MS = 15_000L;
@@ -109,6 +110,7 @@ public final class ProxyService extends Service {
 
     @Override
     public void onDestroy() {
+        destroyed = true;
         AppState.persistUsage(this);
         AppState.setServiceRunning(false);
         AppState.getConfig().setConfigChangeListener(null);
@@ -167,6 +169,9 @@ public final class ProxyService extends Service {
     }
 
     private void scheduleIdleCheck(long delayMs) {
+        if (destroyed) {
+            return;
+        }
         AlarmManager am = getSystemService(AlarmManager.class);
         if (am != null) {
             long triggerAt = SystemClock.elapsedRealtime() + delayMs;
@@ -204,22 +209,23 @@ public final class ProxyService extends Service {
     }
 
     private void onActiveConnectionsChanged(int activeCount) {
+        int currentActive;
         synchronized (wakeLockGuard) {
-            if (wakeLock == null) {
-                return;
-            }
-            if (activeCount > 0 && !wakeLock.isHeld()) {
-                wakeLock.acquire(WAKE_HOLD_MS);
-            } else if (activeCount <= 0) {
-                // Stay awake just long enough to hand mobile data back.
-                wakeLock.acquire(CELLULAR_LINGER_MS + 5_000L);
+            currentActive = AppState.getConfig().getActiveConnections();
+            if (wakeLock != null && !destroyed) {
+                if (currentActive > 0 && !wakeLock.isHeld()) {
+                    wakeLock.acquire(WAKE_HOLD_MS);
+                } else if (currentActive <= 0) {
+                    // Stay awake just long enough to hand mobile data back.
+                    wakeLock.acquire(CELLULAR_LINGER_MS + 5_000L);
+                }
             }
         }
         handler.removeCallbacks(releaseCellularTask);
-        if (activeCount <= 0) {
+        if (currentActive <= 0 && !destroyed) {
             handler.postDelayed(releaseCellularTask, CELLULAR_LINGER_MS);
         }
-        if (activeCount <= 0) {
+        if (currentActive <= 0) {
             AppState.persistUsage(this);
         }
         updateNotificationIfChanged();

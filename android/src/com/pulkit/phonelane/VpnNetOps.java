@@ -61,7 +61,10 @@ final class VpnNetOps {
                 }
                 markCellularIfUsed(path);
                 Socket s = backend.createSocket(path);
-                service.protect(s);
+                if (!service.protect(s)) {
+                    s.close();
+                    throw new IOException("Failed to protect DoT socket");
+                }
                 return s;
             }
         };
@@ -141,7 +144,10 @@ final class VpnNetOps {
                 }
                 markCellularIfUsed(path);
                 Socket s = backend.createSocket(path);
-                service.protect(s);
+                if (!service.protect(s)) {
+                    s.close();
+                    throw new IOException("Failed to protect TCP socket");
+                }
                 return s;
             }
 
@@ -174,7 +180,10 @@ final class VpnNetOps {
             @Override
             public DatagramSocket createDatagramSocket() throws IOException {
                 DatagramSocket s = new DatagramSocket();
-                service.protect(s);
+                if (!service.protect(s)) {
+                    s.close();
+                    throw new IOException("Failed to protect UDP socket");
+                }
                 return s;
             }
 
@@ -200,7 +209,9 @@ final class VpnNetOps {
             throw new IOException("No active DNS server");
         }
         try (DatagramSocket sock = new DatagramSocket()) {
-            service.protect(sock);
+            if (!service.protect(sock)) {
+                throw new IOException("Failed to protect DNS socket");
+            }
             if (active != null) {
                 active.bindSocket(sock);
             }

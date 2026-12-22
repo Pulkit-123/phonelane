@@ -101,7 +101,7 @@ public final class PairedLaptop {
 
     public void addBytesToday(long bytes) {
         if (bytes > 0) {
-            bytesToday.addAndGet(bytes);
+            bytesToday.getAndUpdate(cur -> cur > Long.MAX_VALUE - bytes ? Long.MAX_VALUE : cur + bytes);
         }
     }
 

@@ -3,6 +3,7 @@ package com.pulkit.phonelane.core;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /** Pure Java DNS wire-format parser, SERVFAIL builder, and A-record extractor. */
 public final class DnsPacket {
@@ -52,7 +53,7 @@ public final class DnsPacket {
             return null;
         }
         int qtype = readU16(pkt, pos);
-        return new QueryInfo(id, name.toString().toLowerCase(), qtype, pos + 4);
+        return new QueryInfo(id, name.toString().toLowerCase(Locale.ROOT), qtype, pos + 4);
     }
 
     public static byte[] buildServfail(byte[] query) {
@@ -67,10 +68,8 @@ public final class DnsPacket {
         byte[] resp = Arrays.copyOf(query, copyLen);
         resp[2] = (byte) (0x80 | (query[2] & 0x01));
         resp[3] = (byte) RCODE_SERVFAIL;
-        if (info == null) {
-            resp[4] = 0;
-            resp[5] = 0;
-        }
+        resp[4] = 0;
+        resp[5] = (byte) (info != null ? 1 : 0);
         for (int i = 6; i < 12; i++) {
             resp[i] = 0;
         }
@@ -138,47 +137,67 @@ public final class DnsPacket {
     private static int readName(byte[] pkt, int pos, StringBuilder out) {
         int cur = pos;
         int jumps = 0;
+        int steps = 0;
         int after = -1;
-        while (cur < pkt.length && jumps++ < 16) {
+        while (cur < pkt.length && steps++ < 128) {
             int len = pkt[cur] & 0xFF;
             if (len == 0) {
                 return after >= 0 ? after : cur + 1;
             }
             if ((len & 0xC0) == 0xC0) {
-                if (cur + 1 >= pkt.length) {
+                int target = readPointerTarget(pkt, cur, ++jumps);
+                if (target < 0) {
                     return -1;
                 }
                 if (after < 0) {
                     after = cur + 2;
                 }
-                cur = ((len & 0x3F) << 8) | (pkt[cur + 1] & 0xFF);
+                cur = target;
                 continue;
             }
-            cur++;
-            if (cur + len > pkt.length) {
+            if ((len & 0xC0) != 0 || !appendLabel(pkt, cur + 1, len, out)) {
                 return -1;
             }
-            if (out.length() > 0) {
-                out.append('.');
-            }
-            for (int i = 0; i < len; i++) {
-                out.append((char) (pkt[cur + i] & 0xFF));
-            }
-            cur += len;
+            cur += 1 + len;
         }
         return -1;
+    }
+
+    private static int readPointerTarget(byte[] pkt, int cur, int jumps) {
+        if (cur + 1 >= pkt.length || jumps > 16) {
+            return -1;
+        }
+        int target = ((pkt[cur] & 0x3F) << 8) | (pkt[cur + 1] & 0xFF);
+        return (target >= 12 && target < cur) ? target : -1;
+    }
+
+    private static boolean appendLabel(byte[] pkt, int start, int len, StringBuilder out) {
+        int sep = out.length() > 0 ? 1 : 0;
+        if (start + len > pkt.length || out.length() + sep + len > 253) {
+            return false;
+        }
+        if (sep > 0) {
+            out.append('.');
+        }
+        for (int i = 0; i < len; i++) {
+            out.append((char) (pkt[start + i] & 0xFF));
+        }
+        return true;
     }
 
     private static int skipName(byte[] pkt, int pos) {
         int cur = pos;
         int steps = 0;
-        while (cur < pkt.length && steps++ < 64) {
+        while (cur < pkt.length && steps++ < 128) {
             int len = pkt[cur] & 0xFF;
             if (len == 0) {
                 return cur + 1;
             }
             if ((len & 0xC0) == 0xC0) {
                 return cur + 1 < pkt.length ? cur + 2 : -1;
+            }
+            if ((len & 0xC0) != 0 || cur + 1 + len >= pkt.length) {
+                return -1;
             }
             cur += 1 + len;
         }

@@ -34,8 +34,10 @@ public final class AndroidNetworkBackend implements NetworkBackend {
 
                 @Override
                 public void onLost(Network network) {
-                    if (network.equals(cellularNetwork)) {
-                        cellularNetwork = null;
+                    synchronized (cellLock) {
+                        if (network.equals(cellularNetwork)) {
+                            cellularNetwork = null;
+                        }
                     }
                 }
             };
@@ -60,6 +62,9 @@ public final class AndroidNetworkBackend implements NetworkBackend {
     }
 
     public void start() {
+        if (cm == null) {
+            return;
+        }
         NetworkRequest wifiReq = new NetworkRequest.Builder()
                 .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -70,7 +75,7 @@ public final class AndroidNetworkBackend implements NetworkBackend {
     /** Mobile data is requested only when a tunnel needs it, so the modem can rest. */
     public void acquireCellular() {
         synchronized (cellLock) {
-            if (cellRequested) {
+            if (cellRequested || cm == null) {
                 return;
             }
             NetworkRequest cellReq = new NetworkRequest.Builder()
@@ -88,13 +93,16 @@ public final class AndroidNetworkBackend implements NetworkBackend {
             if (!cellRequested) {
                 return;
             }
-            try {
-                cm.unregisterNetworkCallback(cellularCallback);
-            } catch (IllegalArgumentException ignored) {
-                // Already unregistered.
+            if (cm != null) {
+                try {
+                    cm.unregisterNetworkCallback(cellularCallback);
+                } catch (IllegalArgumentException ignored) {
+                    // Already unregistered.
+                }
             }
             cellRequested = false;
             cellularNetwork = null;
+            cellLock.notifyAll();
         }
     }
 
@@ -120,10 +128,12 @@ public final class AndroidNetworkBackend implements NetworkBackend {
 
     public void stop() {
         releaseCellular();
-        try {
-            cm.unregisterNetworkCallback(wifiCallback);
-        } catch (IllegalArgumentException ignored) {
-            // Already unregistered.
+        if (cm != null) {
+            try {
+                cm.unregisterNetworkCallback(wifiCallback);
+            } catch (IllegalArgumentException ignored) {
+                // Already unregistered.
+            }
         }
         wifiNetwork = null;
     }
@@ -170,6 +180,9 @@ public final class AndroidNetworkBackend implements NetworkBackend {
         if (wifi != null) {
             return wifi.getSocketFactory().createSocket();
         }
-        return new Socket();
+        // VpnService.protect() fails on a socket with no file descriptor yet; binding creates one.
+        Socket socket = new Socket();
+        socket.bind(null);
+        return socket;
     }
 }

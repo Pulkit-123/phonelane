@@ -141,8 +141,8 @@ class BatchBTests(PhoneLaneTestCase):
         idx_state = html_doc.index('id="plainGuide"')
         idx_btn = html_doc.index('id="toggleBtn"')
         idx_sites = html_doc.index('id="hostsBody"')
-        idx_qr = html_doc.index("<summary>Pairing QR &amp; Controls</summary>")
-        idx_timings = html_doc.index("<summary>Timings &amp; Daily Limit</summary>")
+        idx_qr = html_doc.index("<summary>Pairing QR &amp; controls</summary>")
+        idx_timings = html_doc.index("<summary>Timings &amp; daily limit</summary>")
         idx_logs = html_doc.index("<summary>Logs</summary>")
 
         self.assertLess(idx_state, idx_btn)

@@ -256,7 +256,8 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             if not skip_qr:
                 ctrl.generate_qr(self.server.lan_ip)
             pair_url = f"http://{self.server.lan_ip}:{self.server.server_port}/p#k={ctrl.token}"
-            html_doc = render_control_page(pair_url, ctrl.qr_png_bytes is not None, ctrl.csrf_token)
+            paired = bool(ctrl.state.get("phone_ip"))
+            html_doc = render_control_page(pair_url, ctrl.qr_png_bytes is not None, ctrl.csrf_token, paired=paired)
             self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", html_doc.encode("utf-8"))
         elif path == "/qr.png":
             ctrl.generate_qr(self.server.lan_ip)
@@ -353,8 +354,10 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             ctrl.update_timings(body.get("restore_delay_s"), body.get("reset_time_min"))
             return {"ok": True}
         if path == "/api/hosts/add":
-            host = ctrl.traffic.add_manual_host(_req_str(body, "host"))
-            return {"ok": True, "host": host}
+            raw_host = _req_str(body, "host")
+            exists, was_enabled = ctrl.traffic.has_custom_host(raw_host)
+            host = ctrl.traffic.add_manual_host(raw_host)
+            return {"ok": True, "host": host, "already_in_list": exists, "was_enabled": was_enabled}
         if path == "/api/hosts/toggle":
             ctrl.traffic.toggle_host(_req_str(body, "host"), bool(body.get("enabled", True)))
             return {"ok": True}
@@ -404,13 +407,13 @@ def _bind_servers(ctrl: PhoneLaneController, port: int, relay_port: int, lan_ip:
     try:
         relay_server = RelayServer(("127.0.0.1", relay_port), ctrl.get_relay_target, ctrl.get_relay_policy_hooks())
     except OSError as exc:
-        print(f"Error: relay port 127.0.0.1:{relay_port} in use ({exc}). Set PHONELANE_RELAY_PORT.", file=sys.stderr)
+        print(f"PhoneLane could not start: local port {relay_port} is already in use ({exc}). Close the app using it or set PHONELANE_RELAY_PORT.", file=sys.stderr)
         sys.exit(1)
     try:
         server = PhoneLaneServer(("0.0.0.0", port), ctrl, lan_ip)
     except OSError as exc:
         relay_server.server_close()
-        print(f"Error: port {port} in use ({exc}). Set PHONELANE_PORT.", file=sys.stderr)
+        print(f"PhoneLane could not start: port {port} is already in use ({exc}). Close the app using it or set PHONELANE_PORT.", file=sys.stderr)
         sys.exit(1)
     return server, relay_server
 
@@ -445,7 +448,7 @@ def main() -> None:
     lan_ip = detect_lan_ip()
     stop_existing_instance(get_state_dir())
     if _previous_still_running(get_state_dir()):
-        print("PhoneLane is already running and did not stop. Close it (Quit on its page), then start again.")
+        print("PhoneLane is already running and did not stop. Open its control page, click Quit, then start it again.")
         return
     ctrl = PhoneLaneController(port=port, relay_port=relay_port)
     ctrl.generate_qr(lan_ip)
@@ -469,7 +472,7 @@ def main() -> None:
     _start_watchdog(ctrl, stop_event)
 
     url = f"http://127.0.0.1:{server.server_port}/"
-    print(f"PhoneLane running at {url} (local relay 127.0.0.1:{ctrl.relay_port})")
+    print(f"PhoneLane is running at {url} (local relay 127.0.0.1:{ctrl.relay_port}). Leave this window open and click Quit on the control page when finished.")
     if os.environ.get("PHONELANE_NO_BROWSER") != "1":
         webbrowser.open(url)
     try:
@@ -484,7 +487,7 @@ def main() -> None:
         if restored:
             _stop_crash_watchdog(watchdog_proc)
         else:  # the watchdog outlives us and tries once more; so does the next start
-            print("PhoneLane could not restore Claude's settings.json. Start PhoneLane again to retry.")
+            print("PhoneLane stopped, but could not restore Claude Code's settings.json. Unlock that file, then open PhoneLane again to retry.")
         cleanup_done.set()
 
     if ctrl.should_restart:

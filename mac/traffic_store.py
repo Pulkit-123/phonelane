@@ -185,6 +185,16 @@ class TrafficPolicyManager:
             self._notify_auto_blocked(host, reason, enabled_for_route)
         return enabled_for_route
 
+    def has_custom_host(self, raw: str) -> tuple[bool, bool]:
+        host = normalize_host(raw)
+        if not host:
+            return False, False
+        with self.lock:
+            existing = next((h for h in self.state.get("custom_hosts", []) if h.get("host") == host), None)
+            if existing is None:
+                return False, False
+            return True, bool(existing.get("enabled", True))
+
     def add_manual_host(self, raw: str) -> str:
         host = normalize_host(raw)
         if not host:

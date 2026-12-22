@@ -333,6 +333,8 @@ final class AppsTabHelper {
         Button done = LaptopRowHelper.buildCancelDialogButton(activity, palette);
         done.setText("Done");
         done.setTextColor(palette.accentText);
+        done.setBackground(ThemePalette.focusableRect(
+                palette.surface, palette.border, palette.accentText, dp(8), dp(1), dp(2)));
         done.setOnClickListener(v -> dialog.dismiss());
         sheet.addView(done, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
         return sheet;

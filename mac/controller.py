@@ -266,7 +266,9 @@ class PhoneLaneController:
         except phone_client.PhoneAuthError as exc:
             return {"ok": False, "error": str(exc), "refused_reason": "removed"}, "removed", 0, 0
         except _STATUS_ERRORS as exc:
-            return {"ok": False, "error": str(exc)}, "", 0, 0
+            # A one-argument SSLError prints as a tuple, so show its message instead.
+            error = str(exc.args[0]) if len(exc.args) == 1 else str(exc)
+            return {"ok": False, "error": error}, "", 0, 0
         refused = "limit" if raw.get("limitReached") else ""
         return {"ok": True, **raw}, refused, int(raw.get("laptopBytesToday", 0) or 0), int(raw.get("laptopLimitBytes", 0) or 0)
 

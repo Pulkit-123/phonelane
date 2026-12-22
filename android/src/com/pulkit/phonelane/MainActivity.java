@@ -169,6 +169,9 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         saveProviderBtn.setOnClickListener(v -> onSaveProvider());
         versionText.setText("Version " + UpdateHelper.installedVersionName(this));
         checkUpdateBtn.setOnClickListener(v -> UpdateHelper.checkForUpdates(this, updateStatusText, checkUpdateBtn));
+        if (UpdateHelper.installedByStore(this)) { // a GitHub APK could not install over the store's signature
+            checkUpdateBtn.setVisibility(View.GONE);
+        }
         quitBtn.setOnClickListener(v -> onQuitApp());
 
         ThemeMode[] modes = {ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.SEPIA, ThemeMode.DARK};

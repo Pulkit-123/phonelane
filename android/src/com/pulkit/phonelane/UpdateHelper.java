@@ -37,6 +37,13 @@ final class UpdateHelper {
         }
     }
 
+    /** True when F-Droid installed the app; F-Droid then handles updates. */
+    @SuppressWarnings("deprecation") // getInstallSourceInfo needs API 30; minSdk is 29
+    static boolean installedByStore(Activity activity) {
+        String installer = activity.getPackageManager().getInstallerPackageName(activity.getPackageName());
+        return installer != null && installer.startsWith("org.fdroid.");
+    }
+
     static void checkForUpdates(Activity activity, TextView statusView, Button checkBtn) {
         checkBtn.setEnabled(false);
         statusView.setText("Checking for updates...");

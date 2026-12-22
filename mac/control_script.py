@@ -121,8 +121,9 @@ function renderGroupItem(g) {
     `<span class="site-domain">${escapeHtml(domainSummary(g))}</span></label></div>` +
     `<div class="site-usage"><span class="mobile-label">Usage today</span>${formatBytes(g.bytes_today)}${statusBadge(g) ? '<br>' + statusBadge(g) : ''}</div>` +
     `<div class="site-limit"><label class="mobile-label" for="lim-grp-${slug}">Daily limit (MB)</label>` +
-    `<div class="input-group"><input id="lim-grp-${slug}" type="number" min="0" step="1" value="${escapeHtml(mbVal)}" placeholder="No limit" aria-label="Daily limit in MB for ${escapeHtml(displayName)}"${dis}>` +
+    `<div class="input-group"><input id="lim-grp-${slug}" type="number" min="0" step="1" value="${escapeHtml(mbVal)}" aria-label="Daily limit in MB for ${escapeHtml(displayName)}"${dis}>` +
     `<button class="secondary" type="button" data-action="save-limit" data-group="${eg}" data-input="lim-grp-${slug}" data-err="err-grp-${slug}"${dis}>Save</button></div>` +
+    (mbVal === '' ? '<span class="muted">No limit</span>' : '') +
     `<p id="err-grp-${slug}" class="field-error" role="alert"></p></div>` +
     `<button class="secondary site-expand" type="button" data-action="expand" data-group="${eg}" aria-expanded="${open ? 'true' : 'false'}"${dis}>${open ? 'Hide' : 'Details'}</button>` +
     `</div>${details}</div>`;
@@ -203,8 +204,11 @@ function markStopped(message) {
   notice.className = 'notice';
   notice.textContent = message;
   notice.style.display = 'block';
-  document.getElementById('plainGuide').textContent = 'PhoneLane has stopped and restored your settings.';
-  document.getElementById('phoneStatus').textContent = 'Stopped.';
+  document.getElementById('plainGuide').textContent = 'Stopped.';
+  document.getElementById('phoneStatus').textContent = '';
+  document.getElementById('totalMobileUsage').textContent = '';
+  const loading = document.querySelector('#hostsBody .empty-state');
+  if (loading) loading.textContent = 'Sites show here while PhoneLane is running.';
   setMsg('toggleHint', '');
   setControlsDisabled(true);
 }
@@ -241,6 +245,7 @@ function updateUsageViews(data) {
   setInputIfIdle('resetTimeInput', data.reset_time_min ?? 10);
   const dailyMb = data.daily_limit_bytes > 0 ? (data.daily_limit_bytes / (1024 * 1024)).toFixed(2).replace(/\.?0+$/, '') : '';
   setInputIfIdle('dailyLimitInput', dailyMb);
+  document.getElementById('dailyNoLimit').hidden = dailyMb !== '';
   const usageEl = document.getElementById('totalMobileUsage');
   if (!data.active && !data.wanted_on && !(data.total_bytes_today > 0)) {
     usageEl.textContent = 'Nothing turned on yet';
@@ -304,7 +309,9 @@ async function refresh() {
       ? 'Phone connected and encrypted.'
       : 'Phone connected and encrypted. Mobile data is unavailable on the phone.';
   } else {
-    document.getElementById('phoneStatus').textContent = 'Phone: ' + (ps && ps.error ? ps.error : 'not connected');
+    document.getElementById('phoneStatus').textContent = ps && ps.error === 'Not paired yet'
+      ? 'Not paired yet.'
+      : 'Phone not reachable. Check that PhoneLane is started on your phone and both are on the same network.';
   }
   updateUsageViews(data);
 }

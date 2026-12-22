@@ -29,7 +29,7 @@ def _stopped_message(is_windows: bool | None = None) -> str:
 
 def _render_qr_block(qr_available: bool, pair_url: str = "") -> str:
     if qr_available:
-        return '<div class="qr-tile"><img src="/qr.png" alt="Pairing QR code" width="220" height="220"></div>'
+        return '<div class="qr-tile"><img src="/qr.png" alt="Pairing QR code" width="220" height="220" onerror="this.parentNode.textContent=\'QR code unavailable. Open the address below on your phone.\'"></div>'
     escaped = html.escape(pair_url)
     link_part = f"<br><code>{escaped}</code>" if escaped else ""
     return (
@@ -71,7 +71,7 @@ def _render_sites_card() -> str:
     return (
         '  <section id="sitesCard" class="card">\n'
         '    <h2 class="card-title">Sites routed over mobile data</h2>\n'
-        '    <p class="muted">Ticked sites use mobile data. <strong>Unticking Claude may stop it working while this network blocks it.</strong></p>\n'
+        '    <p class="muted">Ticked sites use mobile data. <strong>Unticked sites use Wi-Fi, so a site this network blocks will stop working.</strong></p>\n'
         '    <form id="addHostForm" class="add-site-form" novalidate>\n'
         '      <label class="field-label" for="manualHostInput">Site or URL</label>\n'
         '      <div class="add-site-row">\n'
@@ -110,7 +110,7 @@ def _render_secondary_details() -> str:
         '      <p id="timingsError" class="field-error" role="alert"></p>\n'
         '      <div class="field-grid">\n'
         '        <div class="field-box"><label class="field-label" for="dailyLimitInput">Daily mobile data limit (MB)</label>'
-        '<input id="dailyLimitInput" type="number" min="0" step="1" placeholder="No limit"></div>\n'
+        '<input id="dailyLimitInput" type="number" min="0" step="1"></div><span id="dailyNoLimit" class="muted">No limit</span>\n'
         '        <button id="saveDailyLimitBtn" class="secondary" type="button">Save</button>\n'
         "      </div>\n"
         '      <p id="dailyLimitError" class="field-error" role="alert"></p>\n'

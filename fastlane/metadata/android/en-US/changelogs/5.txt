@@ -1,0 +1,4 @@
+Clearer screens with one style across phone and laptop.
+Private DNS names are checked before saving.
+Pairing, errors and Quit are easier to follow on the laptop page.
+Fixes for dropped and half-closed connections.

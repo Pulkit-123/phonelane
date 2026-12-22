@@ -8,6 +8,7 @@ import threading
 import unittest
 import urllib.request
 
+from phonelane import PhoneLaneServer
 from phonelane_test_helpers import PhoneLaneTestCase
 from relay import RelayServer
 from test_round3 import _make_test_cert, _start_fake_tls_phone
@@ -18,8 +19,6 @@ from traffic_rules import (
     host_group_name,
     is_ip_address,
 )
-
-from phonelane import PhoneLaneServer
 
 
 class BatchATests(PhoneLaneTestCase):
@@ -176,7 +175,7 @@ class BatchATests(PhoneLaneTestCase):
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
             with opener.open(f"http://127.0.0.1:{port}/", timeout=3) as resp:
                 html_doc = resp.read().decode("utf-8")
-            self.assertIn("Unticking Claude may stop it working", html_doc)
+            self.assertIn("Unticked sites use Wi-Fi", html_doc)
 
             req = urllib.request.Request(
                 f"http://127.0.0.1:{port}/api/groups/toggle",

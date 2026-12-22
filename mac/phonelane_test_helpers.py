@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -12,6 +13,13 @@ from unittest import mock
 
 from controller import PhoneLaneController
 from state_store import save_json_dict
+
+
+_TEST_LIMIT_SECS = 60
+
+
+def _time_out(_signum: int, _frame: object) -> None:
+    raise TimeoutError(f"test exceeded {_TEST_LIMIT_SECS}s")
 
 
 def default_ok_status(_ip: str, _port: int, _token: str) -> dict[str, object]:
@@ -25,6 +33,11 @@ class PhoneLaneTestCase(unittest.TestCase):
     default_status_fetcher: Callable[..., dict[str, Any]] = staticmethod(default_ok_status)
 
     def setUp(self) -> None:
+        # A hung test fails instead of hanging the run, and its cleanups still run (no SIGALRM on Windows).
+        if hasattr(signal, "SIGALRM"):
+            self.addCleanup(signal.signal, signal.SIGALRM, signal.signal(signal.SIGALRM, _time_out))
+            self.addCleanup(signal.alarm, 0)
+            signal.alarm(_TEST_LIMIT_SECS)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)

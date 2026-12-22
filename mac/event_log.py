@@ -55,7 +55,7 @@ class EventLog:
         if not self.path.exists():
             return []
         try:
-            raw = self.path.read_text(encoding="utf-8")
+            raw = self.path.read_bytes().decode("utf-8", errors="replace")
         except OSError:
             return []
         return [ln for ln in raw.splitlines() if ln.strip()]
@@ -68,7 +68,10 @@ class EventLog:
             lines.append(line)
             trimmed = lines[-self.max_entries :]
             payload = ("\n".join(trimmed) + "\n").encode("utf-8")
-            atomic_write_bytes(self.path, payload, mode=0o600)
+            try:
+                atomic_write_bytes(self.path, payload, mode=0o600)
+            except OSError:
+                return
 
     def tail(self, limit: int = EVENT_PAGE_LIMIT) -> list[dict[str, str]]:
         """Return the last `limit` parsed events."""

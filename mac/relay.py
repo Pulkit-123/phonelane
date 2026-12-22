@@ -3,19 +3,23 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import socket
 import socketserver
 import threading
+import time
 import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from phone_client import open_pinned_tls_socket, probe_direct_tls, read_http_head
+from platform_support import IS_WINDOWS
 from traffic_rules import RouteDecision
 
 DEFAULT_RELAY_PORT = 8767
 _BUFFER_SIZE = 16384
+_HEAD_TIMEOUT_SECS = 30.0
 
 
 @dataclass(frozen=True)
@@ -41,34 +45,45 @@ class RelayPolicyHooks:
 
 def _parse_int_port(port_str: str) -> int | None:
     try:
-        return int(port_str)
+        port = int(port_str)
     except ValueError:
         return None
+    return port if 1 <= port <= 65535 else None
+
+
+def _parse_bracketed_host_port(target: str, default_port: int) -> tuple[str, int] | None:
+    end = target.find("]")
+    host = target[1:end] if end > 0 else ""
+    if not host:
+        return None
+    rest = target[end + 1 :]
+    if not rest.startswith(":"):
+        return (host, default_port) if not rest else None
+    port = _parse_int_port(rest[1:])
+    return None if port is None else (host, port)
 
 
 def _parse_host_port(target: str, default_port: int) -> tuple[str, int] | None:
     if not target:
         return None
     if target.startswith("["):
-        end = target.find("]")
-        if end < 0:
-            return None
-        host = target[1:end]
-        rest = target[end + 1 :]
-        if not rest.startswith(":"):
-            return host, default_port
-        port = _parse_int_port(rest[1:])
-        return None if port is None else (host, port)
+        return _parse_bracketed_host_port(target, default_port)
     if ":" not in target:
         return target, default_port
     host, port_str = target.rsplit(":", 1)
+    if not host:
+        return None
     port = _parse_int_port(port_str)
     return None if port is None else (host, port)
 
 
 def _read_request_head(sock: socket.socket) -> tuple[str, list[str], bytes] | None:
     buf = bytearray()
+    sock_to = sock.gettimeout()
+    deadline = time.monotonic() + (sock_to if sock_to and sock_to > 0 else _HEAD_TIMEOUT_SECS)
     while b"\r\n\r\n" not in buf:
+        if time.monotonic() > deadline:
+            raise TimeoutError("Timed out reading request headers")
         chunk = sock.recv(4096)
         if not chunk:
             return None
@@ -84,9 +99,14 @@ def _read_request_head(sock: socket.socket) -> tuple[str, list[str], bytes] | No
     return lines[0], lines[1:], rest
 
 
-def _pump_one_way(
-    src: socket.socket, dst: socket.socket, on_bytes: Callable[[int], None] | None = None
-) -> None:
+def _shutdown_tcp(sock: socket.socket, how: int) -> None:
+    # Not sock.shutdown(): on an SSLSocket that drops TLS state, so the other
+    # pump thread's next recv() would hand raw ciphertext to the client.
+    with contextlib.suppress(OSError):
+        socket.socket.shutdown(sock, how)
+
+
+def _pump_one_way(src: socket.socket, dst: socket.socket, on_bytes: Callable[[int], None] | None = None) -> None:
     try:
         while True:
             data = src.recv(_BUFFER_SIZE)
@@ -95,9 +115,10 @@ def _pump_one_way(
             dst.sendall(data)
             if on_bytes is not None:
                 on_bytes(len(data))
-        dst.shutdown(socket.SHUT_WR)
+        _shutdown_tcp(dst, socket.SHUT_WR)
     except OSError:
-        return
+        # One side broke: wake the other thread, or it waits on a silent peer forever.
+        _shutdown_tcp(dst, socket.SHUT_RDWR)
 
 
 def _relay_bidirectional(
@@ -217,20 +238,13 @@ def _finish_phone_connect(
             _forward_raw_response(client, code, headers, up_rest, up)
 
 
-def _make_byte_counter(
-    hooks: RelayPolicyHooks | None, track_host: str
-) -> Callable[[int], None] | None:
-    if hooks is None:
-        return None
-    return lambda n: hooks.record_bytes(track_host, n)
+def _make_byte_counter(hooks: RelayPolicyHooks | None, track_host: str) -> Callable[[int], None] | None:
+    return None if hooks is None else (lambda n: hooks.record_bytes(track_host, n))
 
 
 def _handle_connect(
-    client: socket.socket,
-    target_str: str,
-    rest: bytes,
-    target_provider: Callable[[], RelayTarget],
-    policy_hooks: RelayPolicyHooks | None = None,
+    client: socket.socket, target_str: str, rest: bytes,
+    target_provider: Callable[[], RelayTarget], policy_hooks: RelayPolicyHooks | None = None,
 ) -> None:
     hp = _parse_host_port(target_str, 443)
     if hp is None:
@@ -241,16 +255,12 @@ def _handle_connect(
     if policy_hooks is None:
         _handle_connect_unfiltered(client, target_str, hp, rest, phone)
         return
-
     decision = policy_hooks.decide_route(host)
     if decision.use_phone:
         phone_conn = _try_connect_via_phone(target_str, phone)
         if phone_conn is not None:
-            _finish_phone_connect(
-                client, phone_conn, rest, _make_byte_counter(policy_hooks, decision.track_host)
-            )
+            _finish_phone_connect(client, phone_conn, rest, _make_byte_counter(policy_hooks, decision.track_host))
             return
-
     _handle_connect_direct_first(client, target_str, hp, rest, phone, decision, policy_hooks)
 
 
@@ -312,13 +322,10 @@ def _handle_connect_direct_first(
         direct = hooks.direct_connector(hp, 10.0)
     except OSError as exc:
         reason = _classify_connect_error(exc)
-        if decision.reason == "direct_unknown" and _recover_blocked_connect(
-            client, target_str, host, rest, phone, reason, hooks
-        ):
+        if decision.reason == "direct_unknown" and _recover_blocked_connect(client, target_str, host, rest, phone, reason, hooks):
             return
         _send_http_error(client, 502, "Bad Gateway", f"Direct connect failed: {exc}\n")
         return
-
     with direct:
         if decision.reason == "direct_unknown":
             _maybe_probe_unknown(host, port, target_str, phone, hooks)
@@ -368,21 +375,24 @@ def _relay_plain_via_phone(
     return True
 
 
-def _parse_plain_http_parts(
-    client: socket.socket, req_line: str
-) -> tuple[str, str, str, str, int, str] | None:
+def _parse_plain_http_parts(client: socket.socket, req_line: str) -> tuple[str, str, str, str, int, str] | None:
     parts = req_line.split(" ", 2)
     if len(parts) != 3:
         _send_http_error(client, 400, "Bad Request", "Malformed request\n")
         return None
     method, target_url, version = parts
-    parsed = urllib.parse.urlparse(target_url)
+    try:
+        parsed = urllib.parse.urlparse(target_url)
+        port = parsed.port or 80
+    except ValueError:
+        _send_http_error(client, 400, "Bad Request", "Invalid HTTP target\n")
+        return None
     host = parsed.hostname
-    if not host:
+    if not host or not (1 <= port <= 65535):
         _send_http_error(client, 400, "Bad Request", "Invalid HTTP target\n")
         return None
     origin = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
-    return method, target_url, version, host, parsed.port or 80, origin
+    return method, target_url, version, host, port, origin
 
 
 def _relay_plain_direct(
@@ -468,28 +478,22 @@ class _RelayHandler(socketserver.BaseRequestHandler):
                 return
             method, target, _ = parts
             if method.upper() == "CONNECT":
-                _handle_connect(
-                    self.request, target, rest, self.server.target_provider, self.server.policy_hooks
-                )
+                _handle_connect(self.request, target, rest, self.server.target_provider, self.server.policy_hooks)
             else:
-                _handle_plain_http(
-                    self.request, req_line, header_lines, rest,
-                    self.server.target_provider, self.server.policy_hooks,
-                )
-        except OSError:
+                _handle_plain_http(self.request, req_line, header_lines, rest, self.server.target_provider, self.server.policy_hooks)
+        except (OSError, ValueError):
             return
 
 
 class RelayServer(socketserver.ThreadingTCPServer):
     """Localhost-only HTTP proxy relay forwarding through pinned TLS to the phone."""
 
-    allow_reuse_address = True
+    allow_reuse_address = not IS_WINDOWS
     daemon_threads = True
+    request_queue_size = 128
 
     def __init__(
-        self,
-        server_address: tuple[str, int],
-        target_provider: Callable[[], RelayTarget],
+        self, server_address: tuple[str, int], target_provider: Callable[[], RelayTarget],
         policy_hooks: RelayPolicyHooks | None = None,
     ) -> None:
         self.target_provider, self.policy_hooks = target_provider, policy_hooks

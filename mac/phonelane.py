@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hmac
 import json
 import os
@@ -26,13 +27,54 @@ from controller import DEFAULT_PORT, PhoneLaneController
 from pacing import PollPacer
 from phone_client import compute_pair_hmac
 from relay import DEFAULT_RELAY_PORT, RelayServer
-from state_store import get_state_dir, is_pid_alive, load_json_dict, save_json_dict
+from state_store import (
+    get_state_dir,
+    is_pid_alive,
+    read_pid_info as _read_pid_info,
+    remove_pid_file,
+    wait_for_pid_exit,
+    write_pid_file,
+)
 from templates import render_control_page, render_pair_page
 from traffic_rules import parse_limit_bytes
 
 LOCAL_CLIENTS = {"127.0.0.1", "::1"}
 _HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 _is_pid_alive = is_pid_alive
+
+
+class _BodyTooLargeError(ValueError):
+    """Raised when an HTTP POST body exceeds the size limit."""
+
+
+def _req_str(body: dict[str, Any], key: str) -> str:
+    val = body.get(key)
+    if not isinstance(val, str):
+        raise ValueError(f"{key} must be a string.")
+    return val
+
+
+def _opt_str(body: dict[str, Any], key: str) -> str | None:
+    val = body.get(key)
+    if val is not None and not isinstance(val, str):
+        raise ValueError(f"{key} must be a string.")
+    return val
+
+
+def _opt_limit(body: dict[str, Any], mb_key: str, bytes_key: str, present: bool = True) -> int | None:
+    if not present or (mb_key not in body and bytes_key not in body):
+        return None
+    return parse_limit_bytes(body.get(mb_key), body.get(bytes_key))
+
+
+def _parse_proxy_port(raw_port: Any) -> int | None:
+    if isinstance(raw_port, bool):
+        return None
+    try:
+        port = int(raw_port)
+    except (ValueError, TypeError):
+        return None
+    return port if 1 <= port <= 65535 else None
 
 
 def detect_lan_ip() -> str:
@@ -57,15 +99,6 @@ def _is_phonelane_instance(port: int, expected_boot_id: str) -> bool:
         return False
 
 
-def _read_pid_info(pid_path: Path) -> dict[str, Any] | None:
-    if not pid_path.exists():
-        return None
-    try:
-        return load_json_dict(pid_path)
-    except (json.JSONDecodeError, OSError, ValueError, TypeError):
-        return None
-
-
 def _request_graceful_quit(port: int, timeout: float = 1.5) -> bool:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
@@ -76,9 +109,7 @@ def _request_graceful_quit(port: int, timeout: float = 1.5) -> bool:
             return False
         payload = json.dumps({"csrf": match.group(1)}).encode("utf-8")
         quit_req = urllib.request.Request(
-            f"http://127.0.0.1:{port}/api/quit",
-            data=payload,
-            method="POST",
+            f"http://127.0.0.1:{port}/api/quit", data=payload, method="POST",
             headers={"Content-Type": "application/json"},
         )
         with opener.open(quit_req, timeout=timeout) as resp:
@@ -88,18 +119,10 @@ def _request_graceful_quit(port: int, timeout: float = 1.5) -> bool:
 
 
 def _wait_for_pid_exit(pid: int, pid_path: Path, deadline: float) -> bool:
-    while True:
-        if not _is_pid_alive(pid):
-            pid_path.unlink(missing_ok=True)
-            return True
-        if time.monotonic() >= deadline:
-            return False
-        time.sleep(0.1)
+    return wait_for_pid_exit(pid, pid_path, deadline, alive_fn=_is_pid_alive)
 
 
-def stop_existing_instance(
-    state_dir: Path, timeout: float = 30.0, *, is_windows: bool | None = None
-) -> bool:
+def stop_existing_instance(state_dir: Path, timeout: float = 30.0, *, is_windows: bool | None = None) -> bool:
     pid_path = state_dir / "phonelane.pid"
     info = _read_pid_info(pid_path)
     if info is None:
@@ -108,11 +131,11 @@ def stop_existing_instance(
     if not isinstance(pid, int) or pid <= 0:
         return False
     if not _is_pid_alive(pid):
-        pid_path.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            pid_path.unlink(missing_ok=True)
         return False
     if not isinstance(port, int) or not _is_phonelane_instance(port, boot_id):
         return False
-
     win = platform_support.IS_WINDOWS if is_windows is None else is_windows
     grace_deadline = time.monotonic() + min(timeout, 2.5)
     if win and _request_graceful_quit(port) and _wait_for_pid_exit(pid, pid_path, grace_deadline):
@@ -128,22 +151,9 @@ def _previous_still_running(state_dir: Path) -> bool:
     return isinstance(pid, int) and isinstance(port, int) and _is_pid_alive(pid) and _is_phonelane_instance(port, boot_id)
 
 
-def write_pid_file(state_dir: Path, port: int, relay_port: int, boot_id: str) -> None:
-    save_json_dict(
-        state_dir / "phonelane.pid",
-        {"pid": os.getpid(), "port": port, "relay_port": relay_port, "boot_id": boot_id},
-    )
-
-
-def remove_pid_file(state_dir: Path) -> None:
-    pid_path = state_dir / "phonelane.pid"
-    info = _read_pid_info(pid_path)
-    if info is not None and info.get("pid") == os.getpid():
-        pid_path.unlink(missing_ok=True)
-
-
 class PhoneLaneServer(ThreadingHTTPServer):
-    allow_reuse_address = True
+    allow_reuse_address = not platform_support.IS_WINDOWS
+    request_queue_size = 128
 
     def __init__(self, server_address: tuple[str, int], controller: PhoneLaneController, lan_ip: str) -> None:
         self.controller = controller
@@ -167,9 +177,11 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
     def log_message(self, *_: Any) -> None:
         return
 
-    def _send_bytes(self, status: int, content_type: str, body: bytes) -> None:
+    def _send_bytes(self, status: int, content_type: str, body: bytes, disposition: str = "") -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
+        if disposition:
+            self.send_header("Content-Disposition", disposition)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -181,13 +193,26 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
     def _read_json_body(self) -> dict[str, Any]:
         try:
             length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
+        except ValueError as exc:
+            raise ValueError("Invalid Content-Length") from exc
+        if length < 0:
+            raise ValueError("Invalid Content-Length")
+        if length == 0:
             return {}
-        if length <= 0 or length > 65536:
-            return {}
-        raw = self.rfile.read(length).decode("utf-8")
-        data = json.loads(raw)
+        if length > 65536:
+            raise _BodyTooLargeError("Request body too large")
+        data = json.loads(self.rfile.read(length).decode("utf-8"))
         return data if isinstance(data, dict) else {}
+
+    def _read_json_or_respond(self) -> dict[str, Any] | None:
+        try:
+            return self._read_json_body()
+        except _BodyTooLargeError as exc:
+            self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": str(exc)})
+            return None
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON"})
+            return None
 
     def _is_local_allowed(self) -> bool:
         if self.client_address[0] not in LOCAL_CLIENTS:
@@ -218,13 +243,12 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
         if not apk_path.exists():
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "APK not built yet"})
             return
-        data = apk_path.read_bytes()
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", "application/vnd.android.package-archive")
-        self.send_header("Content-Disposition", 'attachment; filename="phonelane.apk"')
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            data = apk_path.read_bytes()
+        except OSError as exc:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+            return
+        self._send_bytes(HTTPStatus.OK, "application/vnd.android.package-archive", data, 'attachment; filename="phonelane.apk"')
 
     def _handle_local_get(self, path: str, *, skip_qr: bool = False) -> None:
         ctrl = self.server.controller
@@ -260,17 +284,11 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
         self._handle_local_post(path)
 
     def _handle_paired_post(self) -> None:
-        try:
-            body = self._read_json_body()
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON"})
+        body = self._read_json_or_respond()
+        if body is None:
             return
-        try:
-            proxy_port = int(body.get("proxy_port", 8765))
-        except (ValueError, TypeError):
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid proxy_port"})
-            return
-        if not 1 <= proxy_port <= 65535:
+        proxy_port = _parse_proxy_port(body.get("proxy_port", 8765))
+        if proxy_port is None:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid proxy_port"})
             return
         cert_fp = str(body.get("cert_fp", "")).strip().lower()
@@ -279,8 +297,7 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Missing or invalid cert_fp/hmac"})
             return
         ctrl = self.server.controller
-        expected_hmac = compute_pair_hmac(ctrl.token, cert_fp, proxy_port)
-        if not hmac.compare_digest(expected_hmac, provided_hmac):
+        if not hmac.compare_digest(compute_pair_hmac(ctrl.token, cert_fp, proxy_port), provided_hmac):
             self._send_json(HTTPStatus.FORBIDDEN, {"error": "Invalid pairing signature"})
             return
         phone_ip = self.client_address[0]
@@ -289,10 +306,8 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.OK, {"ok": True, "phone_ip": phone_ip, "proxy_port": proxy_port})
 
     def _handle_local_post(self, path: str) -> None:
-        try:
-            body = self._read_json_body()
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON"})
+        body = self._read_json_or_respond()
+        if body is None:
             return
         csrf = str(body.get("csrf", ""))
         ctrl = self.server.controller
@@ -307,10 +322,10 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, res)
         except (RuntimeError, ValueError, TypeError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except OSError as exc:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
 
-    def _dispatch_local_post(
-        self, ctrl: PhoneLaneController, path: str, body: dict[str, Any]
-    ) -> dict[str, Any] | None:
+    def _dispatch_local_post(self, ctrl: PhoneLaneController, path: str, body: dict[str, Any]) -> dict[str, Any] | None:
         if path == "/api/on":
             ctrl.turn_on(bool(body.get("browser_proxy", False)))
             return {"ok": True}
@@ -319,12 +334,8 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             return {"ok": True}
         if path == "/api/test":
             return ctrl.run_test()
-        if path == "/api/quit":
-            ctrl.request_quit()
-            self.server.request_shutdown()
-            return {"ok": True}
-        if path == "/api/restart":
-            ctrl.request_restart()
+        if path in ("/api/quit", "/api/restart"):
+            ctrl.request_quit() if path == "/api/quit" else ctrl.request_restart()
             self.server.request_shutdown()
             return {"ok": True}
         if path == "/api/update/check":
@@ -337,26 +348,24 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             return res
         return self._dispatch_traffic_post(ctrl, path, body)
 
-    def _dispatch_traffic_post(
-        self, ctrl: PhoneLaneController, path: str, body: dict[str, Any]
-    ) -> dict[str, Any] | None:
+    def _dispatch_traffic_post(self, ctrl: PhoneLaneController, path: str, body: dict[str, Any]) -> dict[str, Any] | None:
         if path == "/api/settings":
             ctrl.update_timings(body.get("restore_delay_s"), body.get("reset_time_min"))
             return {"ok": True}
         if path == "/api/hosts/add":
-            host = ctrl.traffic.add_manual_host(str(body.get("host", "")))
+            host = ctrl.traffic.add_manual_host(_req_str(body, "host"))
             return {"ok": True, "host": host}
         if path == "/api/hosts/toggle":
-            ctrl.traffic.toggle_host(str(body.get("host", "")), bool(body.get("enabled", True)))
+            ctrl.traffic.toggle_host(_req_str(body, "host"), bool(body.get("enabled", True)))
             return {"ok": True}
         if path == "/api/hosts/remove":
-            ctrl.traffic.remove_host(str(body.get("host", "")))
+            ctrl.traffic.remove_host(_req_str(body, "host"))
             return {"ok": True}
         if path == "/api/groups/toggle":
-            ctrl.traffic.toggle_group(str(body.get("group", "")), bool(body.get("enabled", True)))
+            ctrl.traffic.toggle_group(_req_str(body, "group"), bool(body.get("enabled", True)))
             return {"ok": True}
         if path == "/api/groups/remove":
-            ctrl.traffic.remove_group(str(body.get("group", "")))
+            ctrl.traffic.remove_group(_req_str(body, "group"))
             return {"ok": True}
         if path == "/api/limits":
             return self._handle_limits_post(ctrl, body)
@@ -367,25 +376,14 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _handle_limits_post(ctrl: PhoneLaneController, body: dict[str, Any]) -> dict[str, Any]:
-        daily_b = (
-            parse_limit_bytes(body.get("daily_limit_mb"), body.get("daily_limit_bytes"))
-            if ("daily_limit_mb" in body or "daily_limit_bytes" in body) else None
-        )
-        site_host = body.get("site_host")
-        site_b = (
-            parse_limit_bytes(body.get("site_limit_mb"), body.get("site_limit_bytes"))
-            if (site_host is not None and ("site_limit_mb" in body or "site_limit_bytes" in body))
-            else None
-        )
-        group = body.get("group")
-        group_b = (
-            parse_limit_bytes(body.get("group_limit_mb"), body.get("group_limit_bytes"))
-            if (group is not None and ("group_limit_mb" in body or "group_limit_bytes" in body)) else None
-        )
+        site_host = _opt_str(body, "site_host")
+        group = _opt_str(body, "group")
         ctrl.traffic.update_limits(
-            daily_limit_bytes=daily_b,
-            site_host=str(site_host) if site_host is not None else None, site_limit_bytes=site_b,
-            group=str(group) if group is not None else None, group_limit_bytes=group_b,
+            daily_limit_bytes=_opt_limit(body, "daily_limit_mb", "daily_limit_bytes"),
+            site_host=site_host,
+            site_limit_bytes=_opt_limit(body, "site_limit_mb", "site_limit_bytes", site_host is not None),
+            group=group,
+            group_limit_bytes=_opt_limit(body, "group_limit_mb", "group_limit_bytes", group is not None),
         )
         return {"ok": True}
 
@@ -421,16 +419,12 @@ def _spawn_crash_watchdog(ctrl: PhoneLaneController) -> subprocess.Popen[bytes] 
     watchdog_script = Path(__file__).resolve().parent / "watchdog.py"
     if not watchdog_script.exists():
         return None
+    cmd = [
+        sys.executable, str(watchdog_script), "--pid", str(os.getpid()),
+        "--boot-id", ctrl.boot_id, "--state-dir", str(ctrl.state_dir), "--settings", str(ctrl.settings_path),
+    ]
     try:
-        cmd = [
-            sys.executable, str(watchdog_script), "--pid", str(os.getpid()),
-            "--boot-id", ctrl.boot_id, "--state-dir", str(ctrl.state_dir),
-            "--settings", str(ctrl.settings_path),
-        ]
-        return subprocess.Popen(
-            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, **platform_support.detached_popen_kwargs(),
-        )
+        return subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **platform_support.detached_popen_kwargs())
     except OSError:
         return None
 
@@ -457,14 +451,11 @@ def main() -> None:
     ctrl.generate_qr(lan_ip)
 
     server, relay_server = _bind_servers(ctrl, port, relay_port, lan_ip)
+    ctrl.port = server.server_port
+    ctrl.relay_port = relay_server.server_address[1]
     ctrl.lan_ip_getter = lambda: server.lan_ip
     stop_event = server.stop_event
     ctrl.on_auto_exit = server.request_shutdown
-    write_pid_file(ctrl.state_dir, server.server_port, relay_server.server_address[1], ctrl.boot_id)
-    watchdog_proc = _spawn_crash_watchdog(ctrl)
-    threading.Thread(target=relay_server.serve_forever, daemon=True, name="phonelane-relay").start()
-    _start_watchdog(ctrl, stop_event)
-
     cleanup_done = threading.Event()
 
     def handle_signal() -> None:
@@ -472,9 +463,13 @@ def main() -> None:
         threading.Thread(target=server.shutdown, daemon=True).start()
 
     platform_support.install_shutdown_handlers(handle_signal, cleanup_done=cleanup_done)
+    write_pid_file(ctrl.state_dir, server.server_port, relay_server.server_address[1], ctrl.boot_id)
+    watchdog_proc = _spawn_crash_watchdog(ctrl)
+    threading.Thread(target=relay_server.serve_forever, daemon=True, name="phonelane-relay").start()
+    _start_watchdog(ctrl, stop_event)
 
-    url = f"http://127.0.0.1:{port}/"
-    print(f"PhoneLane running at {url} (local relay 127.0.0.1:{relay_port})")
+    url = f"http://127.0.0.1:{server.server_port}/"
+    print(f"PhoneLane running at {url} (local relay 127.0.0.1:{ctrl.relay_port})")
     if os.environ.get("PHONELANE_NO_BROWSER") != "1":
         webbrowser.open(url)
     try:
@@ -483,11 +478,13 @@ def main() -> None:
         stop_event.set()
         relay_server.shutdown()
         relay_server.server_close()
-        if not ctrl.should_quit:
-            ctrl.shutdown_restore()
+        restored = ctrl.should_quit or ctrl.shutdown_restore()
         server.server_close()
         remove_pid_file(ctrl.state_dir)
-        _stop_crash_watchdog(watchdog_proc)
+        if restored:
+            _stop_crash_watchdog(watchdog_proc)
+        else:  # the watchdog outlives us and tries once more; so does the next start
+            print("PhoneLane could not restore Claude's settings.json. Start PhoneLane again to retry.")
         cleanup_done.set()
 
     if ctrl.should_restart:

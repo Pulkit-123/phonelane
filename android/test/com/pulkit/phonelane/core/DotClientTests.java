@@ -86,6 +86,9 @@ public final class DotClientTests {
         int totalQueries = DotClient.MAX_IDLE_PER_KEY + 2;
         CountDownLatch wave1Arrived = new CountDownLatch(totalQueries);
         CountDownLatch wave1Release = new CountDownLatch(1);
+        // Wave 2 is held too, so no query can finish early and lend its connection to a later one.
+        CountDownLatch wave2Arrived = new CountDownLatch(totalQueries);
+        CountDownLatch wave2Release = new CountDownLatch(1);
         AtomicInteger connectionsOpened = new AtomicInteger();
         ExecutorService serverPool = Executors.newCachedThreadPool();
         ExecutorService clientPool = Executors.newCachedThreadPool();
@@ -97,7 +100,8 @@ public final class DotClientTests {
                     try {
                         Socket s = server.accept();
                         connectionsOpened.incrementAndGet();
-                        serverPool.submit(() -> handleBarrierConn(s, wave1Arrived, wave1Release));
+                        serverPool.submit(() -> handleBarrierConn(
+                                s, wave1Arrived, wave1Release, wave2Arrived, wave2Release));
                     } catch (IOException ignored) {
                     }
                 }
@@ -130,6 +134,9 @@ public final class DotClientTests {
                     wave2.add(clientPool.submit(() ->
                             dot.query(RoutePath.CELLULAR, "cell", "dns.google", buildDnsQuery(id))));
                 }
+                CoreTestRunner.assertTrue(
+                        wave2Arrived.await(2, TimeUnit.SECONDS), "All wave 2 queries were in flight together");
+                wave2Release.countDown();
                 for (Future<DotClient.Result> f : wave2) {
                     f.get(2, TimeUnit.SECONDS);
                 }
@@ -140,6 +147,7 @@ public final class DotClientTests {
             }
         } finally {
             wave1Release.countDown();
+            wave2Release.countDown();
             clientPool.shutdownNow();
             serverPool.shutdownNow();
         }
@@ -167,7 +175,8 @@ public final class DotClientTests {
         }
     }
 
-    private static void handleBarrierConn(Socket s, CountDownLatch arrived, CountDownLatch release) {
+    private static void handleBarrierConn(Socket s, CountDownLatch arrived1, CountDownLatch release1,
+            CountDownLatch arrived2, CountDownLatch release2) {
         try (s) {
             DataInputStream in = new DataInputStream(s.getInputStream());
             DataOutputStream out = new DataOutputStream(s.getOutputStream());
@@ -175,8 +184,9 @@ public final class DotClientTests {
                 int len = in.readUnsignedShort();
                 byte[] q = new byte[len];
                 in.readFully(q);
-                arrived.countDown();
-                release.await();
+                boolean wave2 = (q[0] & 0xF0) == 0x40;
+                (wave2 ? arrived2 : arrived1).countDown();
+                (wave2 ? release2 : release1).await();
                 byte[] resp = buildDnsResponse(q);
                 out.writeShort(resp.length);
                 out.write(resp);

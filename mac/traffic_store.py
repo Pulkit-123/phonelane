@@ -10,32 +10,13 @@ from phone_client import probe_direct_tls
 from relay import RelayPolicyHooks
 from state_store import save_json_dict
 from traffic_rules import (
-    AUTO_DETECT_FAIL_THRESHOLD,
-    AUTO_DETECT_MIN_SPAN_SECS,
-    AUTO_DETECT_WINDOW_SECS,
-    AUTO_PROBE_COOLDOWN_SECS,
-    CAMPUS_CONFIRM_INTERVAL_SECS,
-    CAMPUS_PROBE_INTERVAL_SECS,
-    CLAUDE_HOSTS,
-    CLAUDE_PROBE_HOSTS,
-    CONTROL_PROBE_HOST,
-    DEFAULT_RESET_TIME_MINS,
-    DEFAULT_RESTORE_DELAY_SECS,
-    MAX_AUTO_HOSTS_PER_HOUR,
-    MAX_LOG_ENTRIES,
-    RouteDecision,
-    RoutingState,
-    build_groups_view,
-    decide_relay_route,
-    ensure_today_usage,
-    group_bytes_map,
-    host_group_name,
-    is_daily_limit_reached,
-    is_ip_address,
-    is_site_limit_reached,
-    local_date_str,
-    normalize_host,
-    validate_timings,
+    AUTO_DETECT_FAIL_THRESHOLD, AUTO_DETECT_MIN_SPAN_SECS, AUTO_DETECT_WINDOW_SECS,
+    AUTO_PROBE_COOLDOWN_SECS, CAMPUS_CONFIRM_INTERVAL_SECS, CAMPUS_PROBE_INTERVAL_SECS,
+    CLAUDE_HOSTS, CLAUDE_PROBE_HOSTS, CONTROL_PROBE_HOST, DEFAULT_RESET_TIME_MINS,
+    DEFAULT_RESTORE_DELAY_SECS, MAX_AUTO_HOSTS_PER_HOUR, MAX_LOG_ENTRIES,
+    RouteDecision, RoutingState, build_groups_view, decide_relay_route, ensure_today_usage,
+    find_matching_claude_host, group_bytes_map, host_group_name, is_daily_limit_reached,
+    is_ip_address, is_site_limit_reached, local_date_str, normalize_host, validate_timings,
 )
 
 
@@ -109,7 +90,10 @@ class TrafficPolicyManager:
             if clean_host:
                 site_map = self.state.setdefault("site_bytes_today", {})
                 site_map[clean_host] = int(site_map.get(clean_host, 0)) + count
-            save_json_dict(self.state_path, self.state)
+            try:
+                save_json_dict(self.state_path, self.state)
+            except OSError:
+                return
 
     def should_probe_unknown(self, host: str) -> bool:
         norm = normalize_host(host)
@@ -184,7 +168,7 @@ class TrafficPolicyManager:
         immediate: bool = False,
     ) -> bool:
         host = normalize_host(raw_host)
-        if not host or is_ip_address(host):
+        if not host or is_ip_address(host) or find_matching_claude_host(host) is not None:
             return False
         immediate_mode = immediate or direct_prober is None
         if not immediate_mode and direct_prober is not None and not self._control_host_ok(direct_prober):
@@ -205,6 +189,8 @@ class TrafficPolicyManager:
         host = normalize_host(raw)
         if not host:
             raise ValueError("Enter a valid domain or URL (e.g. poki.com).")
+        if find_matching_claude_host(host) is not None:
+            raise ValueError(f"{host} is already routed in the built-in Claude group.")
         with self.lock:
             hosts: list[dict[str, Any]] = self.state.setdefault("custom_hosts", [])
             existing = next((h for h in hosts if h.get("host") == host), None)

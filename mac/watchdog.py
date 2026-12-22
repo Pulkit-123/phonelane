@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import subprocess
 import time
 from pathlib import Path
 
@@ -38,7 +40,8 @@ def _clear_pid_file(pid_path: Path, expected_pid: int) -> None:
     except (json.JSONDecodeError, OSError, ValueError, TypeError):
         info = {}
     if info.get("pid") == expected_pid:
-        pid_path.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            pid_path.unlink(missing_ok=True)
 
 
 def recover_if_needed(
@@ -59,20 +62,22 @@ def recover_if_needed(
         state = {}
 
     restored = False
-    if state.get("active"):
+    has_backup = isinstance(state.get("settings_backup"), dict) or isinstance(state.get("mac_backup"), dict)
+    if state.get("active") or has_backup:
         settings_backup = state.get("settings_backup")
-        if isinstance(settings_backup, dict):
-            restore_claude_settings(settings_path, settings_backup)
+        if isinstance(settings_backup, dict) and restore_claude_settings(settings_path, settings_backup):
+            state.pop("settings_backup", None)
             restored = True
         mac_backup = state.get("mac_backup")
         if isinstance(mac_backup, dict):
-            restore_mac_autoproxy(mac_backup)
-            restored = True
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
+                restore_mac_autoproxy(mac_backup)
+                state.pop("mac_backup", None)
+                restored = True
         state["active"] = False
         state["auto_restored_msg"] = "Recovered from an unexpected exit; settings restored."
-        state.pop("settings_backup", None)
-        state.pop("mac_backup", None)
-        save_json_dict(state_path, state)
+        with contextlib.suppress(OSError):
+            save_json_dict(state_path, state)
 
     _clear_pid_file(pid_path, expected_pid)
     return restored

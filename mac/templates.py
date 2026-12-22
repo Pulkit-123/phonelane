@@ -1,9 +1,11 @@
-"""HTML templates for the PhoneLane Mac control page and Pixel pairing page."""
+"""HTML templates for the PhoneLane laptop control page and phone pairing page."""
 
 from __future__ import annotations
 
 import html
 
+import platform_support
+from control_script import CONTROL_SCRIPT_BODY
 from updater import VERSION
 from web_theme import (
     CONTROL_STYLE,
@@ -11,338 +13,23 @@ from web_theme import (
     THEME_INIT_SCRIPT,
     THEME_PICKER_HTML,
     UPDATE_SCRIPT,
+    js_string_literal,
     render_pair_page,
 )
 
 __all__ = ["render_control_page", "render_pair_page"]
 
-_CONTROL_SCRIPT_BODY = """
-let isActive = false;
-let isWantedOn = false;
-let bootId = '';
-let refreshTimer = null;
-const expandedGroups = new Set();
 
-function formatBytes(n) {
-  if (!n || n < 1024) return (n || 0) + ' B';
-  const kb = n / 1024;
-  if (kb < 1024) return kb.toFixed(1) + ' KB';
-  const mb = kb / 1024;
-  if (mb < 1024) return mb.toFixed(2) + ' MB';
-  return (mb / 1024).toFixed(2) + ' GB';
-}
-
-function setInputIfIdle(id, val) {
-  const el = document.getElementById(id);
-  if (el && document.activeElement !== el) el.value = val;
-}
-
-async function postJson(path, body) {
-  const res = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ csrf: CSRF, ...body })
-  });
-  const data = await res.json();
-  if (!res.ok) alert(data.error || 'Request failed');
-  return res.ok;
-}
-
-function statusBadge(item) {
-  if (item.campus_ok) return '<span class="badge campus">campus access is back</span>';
-  if (item.limit_reached) return '<span class="badge limit">limit reached (going direct)</span>';
-  return '';
-}
-
-function renderHostSubRow(h, isClaude) {
-  const eh = escapeHtml(h.host);
-  const rm = isClaude ? '' : `<button class="secondary" type="button" onclick="removeHost('${eh}')">Remove</button>`;
-  return `<tr class="subrow"><td><input type="checkbox" ${h.enabled ? 'checked' : ''} onchange="toggleHost('${eh}', this.checked)"></td><td style="padding-left:20px"><code>${eh}</code> <span class="muted">(${escapeHtml(h.source)})</span></td><td>${formatBytes(h.bytes_today)}</td><td></td><td>${statusBadge(h)}</td><td>${rm}</td></tr>`;
-}
-
-function renderHosts(data) {
-  const tbody = document.getElementById('hostsBody');
-  const rows = [];
-  for (const g of (data.groups || [])) {
-    const eg = escapeHtml(g.group);
-    const open = expandedGroups.has(g.group);
-    const mbVal = g.limit_bytes > 0 ? (g.limit_bytes / (1024 * 1024)).toFixed(1).replace(/\\.0$/, '') : '';
-    const rmBtn = g.is_claude
-      ? '<span class="muted">built-in</span>'
-      : `<button class="secondary" type="button" onclick="removeGroup('${eg}')">Remove</button>`;
-    rows.push(
-      `<tr>` +
-      `<td><input type="checkbox" ${g.enabled ? 'checked' : ''} onchange="toggleGroup('${eg}', this.checked)"></td>` +
-      `<td><button class="secondary" type="button" onclick="toggleExpand('${eg}')">${open ? '▾' : '▸'}</button> ` +
-      `<strong>${eg}</strong> <span class="muted">(${g.hosts.length} ${g.hosts.length === 1 ? 'address' : 'addresses'})</span></td>` +
-      `<td>${formatBytes(g.bytes_today)}</td>` +
-      `<td><input type="number" min="0" step="1" style="width:70px" id="lim-grp-${eg}" value="${mbVal}" placeholder="no limit"> ` +
-      `<button class="secondary" type="button" onclick="saveGroupLimit('${eg}')">Set</button></td>` +
-      `<td>${statusBadge(g)}</td>` +
-      `<td>${rmBtn}</td>` +
-      `</tr>`
-    );
-    if (open) {
-      for (const h of (g.hosts || [])) rows.push(renderHostSubRow(h, g.is_claude));
-    }
-  }
-  tbody.innerHTML = rows.join('');
-}
-
-function renderLog(data) {
-  const list = document.getElementById('blockedLog');
-  const entries = (data.blocked_log || []).slice().reverse();
-  if (!entries.length) {
-    list.innerHTML = '<li class="muted">No blocked hosts recorded yet.</li>';
-    return;
-  }
-  list.innerHTML = entries.map(e => {
-    const t = new Date((e.ts || 0) * 1000).toLocaleTimeString();
-    return `<li><code>${escapeHtml(e.host)}</code> — ${escapeHtml(e.reason)} <span class="muted">(${t})</span></li>`;
-  }).join('');
-}
-
-window.toggleExpand = (grp) => {
-  if (expandedGroups.has(grp)) expandedGroups.delete(grp); else expandedGroups.add(grp);
-  refresh();
-};
-window.toggleGroup = async (group, enabled) => { await postJson('/api/groups/toggle', { group, enabled }); await refresh(); };
-window.removeGroup = async (group) => { await postJson('/api/groups/remove', { group }); await refresh(); };
-window.saveGroupLimit = async (group) => {
-  const el = document.getElementById('lim-grp-' + group);
-  await postJson('/api/limits', { group, group_limit_mb: el ? el.value : '' });
-  await refresh();
-};
-window.toggleHost = async (host, enabled) => { await postJson('/api/hosts/toggle', { host, enabled }); await refresh(); };
-window.removeHost = async (host) => { await postJson('/api/hosts/remove', { host }); await refresh(); };
-
-function escapeHtml(s) {
-  return String(s || '').replace(/[&<>"']/g, c => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
-
-function renderEvents(data) {
-  const list = document.getElementById('eventLog');
-  if (!list) return;
-  const entries = (data.events || []).slice().reverse();
-  if (!entries.length) {
-    list.innerHTML = '<li class="muted">No events recorded yet.</li>';
-    return;
-  }
-  list.innerHTML = entries.map(e => {
-    const detail = e.detail ? ` — ${escapeHtml(e.detail)}` : '';
-    return `<li><span class="muted">${escapeHtml(e.ts)}</span> <strong>${escapeHtml(e.event)}</strong>${detail}</li>`;
-  }).join('');
-}
-
-function updateRound3Views(data) {
-  setInputIfIdle('restoreDelayInput', data.restore_delay_s ?? 60);
-  setInputIfIdle('resetTimeInput', data.reset_time_min ?? 10);
-  const dailyMb = data.daily_limit_bytes > 0 ? (data.daily_limit_bytes / (1024 * 1024)).toFixed(1).replace(/\\.0$/, '') : '';
-  setInputIfIdle('dailyLimitInput', dailyMb);
-  const limitNote = data.daily_limit_reached ? ' — DAILY LIMIT REACHED (non-Claude sites going direct)' : '';
-  document.getElementById('totalMobileUsage').textContent =
-    `Total mobile data today: ${formatBytes(data.total_bytes_today)}${limitNote}`;
-  renderHosts(data);
-  renderLog(data);
-  renderEvents(data);
-}
-
-function setControlsDisabled(disabled) {
-  for (const id of ['toggleBtn', 'testBtn', 'restartBtn', 'quitBtn', 'browserProxy', 'checkUpdateBtn', 'applyUpdateBtn']) {
-    const el = document.getElementById(id);
-    if (el) el.disabled = disabled;
-  }
-}
-
-function refusedMessage(data) {
-  if (data.refused_reason === 'removed') {
-    return 'Phone refused this laptop — it was removed on the phone. Re-scan the QR code to pair again.';
-  }
-  if (data.refused_reason === 'limit') {
-    const used = data.laptop_bytes_today ? formatBytes(data.laptop_bytes_today) : '';
-    const lim = data.laptop_limit_bytes ? formatBytes(data.laptop_limit_bytes) : '';
-    return `Phone refused new connections — this laptop reached its daily mobile data limit${used && lim ? ` (${used} / ${lim})` : ''}.`;
-  }
-  return '';
-}
-
-function updateGuide(data) {
-  const guide = document.getElementById('plainGuide');
-  const refused = refusedMessage(data);
-  if (refused) { guide.textContent = refused; return; }
-  if (!data.paired) {
-    guide.textContent = 'Not paired yet. Scan the QR code with your Pixel camera to pair.';
-  } else if (data.active) {
-    guide.textContent = `Connected. Claude goes through your Pixel's mobile data. Everything else stays on Wi-Fi.`;
-  } else if (data.wanted_on) {
-    guide.textContent = `Waiting for phone — settings restored. Open PhoneLane on your Pixel (auto-closes after ${data.reset_time_min || 10} min).`;
-  } else {
-    guide.textContent = 'Off — normal network. Click Turn ON to route Claude over mobile data.';
-  }
-}
-
-async function refresh() {
-  let res;
-  try {
-    res = await fetch('/api/status');
-  } catch (_) {
-    if (refreshTimer) clearInterval(refreshTimer);
-    const notice = document.getElementById('notice');
-    notice.textContent = 'PhoneLane has stopped and restored your settings. Double-click PhoneLane.command to start again.';
-    notice.style.display = 'block';
-    setControlsDisabled(true);
-    return;
-  }
-  const data = await res.json();
-  if (window.macIp && window.macIp !== data.lan_ip) location.reload();
-  if (bootId && data.boot_id && bootId !== data.boot_id) location.reload();
-  window.macIp = data.lan_ip;
-  bootId = data.boot_id || bootId;
-  isActive = !!data.active;
-  isWantedOn = !!data.wanted_on;
-  const btn = document.getElementById('toggleBtn');
-  if (isActive) {
-    btn.textContent = 'Turn OFF';
-    btn.className = 'off';
-  } else if (isWantedOn) {
-    btn.textContent = 'Turn OFF (Waiting for phone)';
-    btn.className = 'off';
-  } else {
-    btn.textContent = 'Turn ON';
-    btn.className = 'on';
-  }
-  if (data.active || !window.browserTouched) {
-    document.getElementById('browserProxy').checked = !!data.browser_proxy;
-  }
-  updateGuide(data);
-
-  const notice = document.getElementById('notice');
-  const refused = refusedMessage(data);
-  if (refused) {
-    notice.textContent = refused; notice.style.display = 'block';
-  } else if (data.auto_restored_msg) {
-    notice.textContent = data.auto_restored_msg; notice.style.display = 'block';
-  } else if (isWantedOn && !isActive) {
-    notice.textContent = 'Waiting for phone...'; notice.style.display = 'block';
-  } else {
-    notice.style.display = 'none';
-  }
-  const pd = document.getElementById('pairDetails');
-  if (pd && !data.paired && !window.pairTouched) pd.open = true;
-  document.getElementById('pairedInfo').textContent = data.phone_ip
-    ? `Paired phone: ${data.phone_ip}:${data.proxy_port}` : 'Paired phone: Not paired yet';
-  const ps = data.phone_status;
-  if (refused) {
-    document.getElementById('phoneStatus').textContent = refused;
-  } else if (ps && ps.ok) {
-    document.getElementById('phoneStatus').textContent =
-      `Phone connected, link encrypted${ps.cellularAvailable ? '' : ' · mobile data unavailable on phone'}`;
-  } else {
-    document.getElementById('phoneStatus').textContent = 'Phone: ' + (ps && ps.error ? ps.error : 'not connected');
-  }
-  updateRound3Views(data);
-}
-
-document.getElementById('toggleBtn').addEventListener('click', async () => {
-  const path = (isActive || isWantedOn) ? '/api/off' : '/api/on';
-  const body = { csrf: CSRF, browser_proxy: document.getElementById('browserProxy').checked };
-  const res = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  const data = await res.json();
-  if (!res.ok) alert(data.error || 'Request failed');
-  await refresh();
-});
-
-document.getElementById('browserProxy').addEventListener('change', async (ev) => {
-  window.browserTouched = true;
-  if (!isActive) return;
-  const res = await fetch('/api/on', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ csrf: CSRF, browser_proxy: ev.target.checked })
-  });
-  if (!res.ok) alert((await res.json()).error || 'Request failed');
-  await refresh();
-});
-
-document.getElementById('testBtn').addEventListener('click', async () => {
-  const out = document.getElementById('testResult');
-  out.textContent = 'Testing...';
-  const res = await fetch('/api/test', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ csrf: CSRF })
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    out.textContent = data.error || 'Test failed';
-    return;
-  }
-  out.textContent = `HTTP ${data.http_status} (${data.reachable ? 'reachable' : 'failed'}), path: ${data.path_used}`;
-});
-
-document.getElementById('quitBtn').addEventListener('click', async () => {
-  if (!confirm('Stop PhoneLane and restore your settings?')) return;
-  if (refreshTimer) clearInterval(refreshTimer);
-  const res = await fetch('/api/quit', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ csrf: CSRF })
-  });
-  if (!res.ok) {
-    const data = await res.json();
-    alert(data.error || 'Quit failed');
-    refreshTimer = setInterval(refresh, 3000);
-    return;
-  }
-  const notice = document.getElementById('notice');
-  notice.textContent = 'PhoneLane has stopped and settings were restored. Double-click PhoneLane.command to start again.';
-  notice.style.display = 'block';
-  setControlsDisabled(true);
-});
-
-document.getElementById('saveTimingsBtn').addEventListener('click', async () => {
-  const ok = await postJson('/api/settings', {
-    restore_delay_s: document.getElementById('restoreDelayInput').value,
-    reset_time_min: document.getElementById('resetTimeInput').value
-  });
-  if (ok) await refresh();
-});
-
-document.getElementById('saveDailyLimitBtn').addEventListener('click', async () => {
-  const ok = await postJson('/api/limits', {
-    daily_limit_mb: document.getElementById('dailyLimitInput').value
-  });
-  if (ok) await refresh();
-});
-
-document.getElementById('addHostBtn').addEventListener('click', async () => {
-  const inp = document.getElementById('manualHostInput');
-  const ok = await postJson('/api/hosts/add', { host: inp.value });
-  if (ok) {
-    inp.value = '';
-    await refresh();
-  }
-});
-
-document.getElementById('clearLogBtn').addEventListener('click', async () => {
-  await postJson('/api/log/clear', {});
-  await refresh();
-});
-
-refresh();
-refreshTimer = setInterval(refresh, 3000);
-"""
+def _stopped_message(is_windows: bool | None = None) -> str:
+    win = platform_support.IS_WINDOWS if is_windows is None else is_windows
+    if win:
+        return "PhoneLane has stopped and restored your settings. Open PhoneLane again from its folder (double-click it to start)."
+    return "PhoneLane has stopped and restored your settings. Open PhoneLane again from its folder (right-click and choose Open if macOS asks)."
 
 
 def _render_qr_block(qr_available: bool, pair_url: str = "") -> str:
     if qr_available:
-        return '<div class="qr-tile"><img src="/qr.png" alt="Pairing QR" width="220" height="220"></div>'
+        return '<div class="qr-tile"><img src="/qr.png" alt="Pairing QR code" width="220" height="220"></div>'
     escaped = html.escape(pair_url)
     link_part = f"<br><code>{escaped}</code>" if escaped else ""
     return (
@@ -353,77 +40,135 @@ def _render_qr_block(qr_available: bool, pair_url: str = "") -> str:
     )
 
 
-def _render_tucked_sections(pair_url: str, qr_available: bool) -> str:
+def _render_pair_card(pair_url: str, qr_available: bool, paired: bool) -> str:
     qr_block = _render_qr_block(qr_available, pair_url)
+    open_attr = "" if paired else " open"
     return (
-        '  <details id="pairDetails" class="card" ontoggle="window.pairTouched=true">\n'
-        "    <summary>Pairing QR &amp; Controls</summary>\n"
+        f'  <details id="pairDetails" class="card"{open_attr} ontoggle="window.pairTouched=true">\n'
+        "    <summary>Pairing QR &amp; controls</summary>\n"
         '    <div class="details-body row">\n'
-        f"      <div>{qr_block}</div>\n"
+        f'      <div class="qr-wrap">{qr_block}</div>\n'
         "      <div>\n"
-        "        <p><strong>Scan QR on Pixel</strong></p>\n"
+        "        <p><strong>Scan this QR code with your phone</strong></p>\n"
         f"        <p><code>{html.escape(pair_url)}</code></p>\n"
         '        <p id="pairedInfo">Paired phone: checking...</p>\n'
         '        <p><button id="testBtn" class="secondary" type="button">'
-        'Test connection via phone</button> <span id="testResult"></span></p>\n'
+        'Test connection via phone</button> <span id="testResult" class="muted" role="status"></span></p>\n'
         '        <p><button id="restartBtn" class="secondary" type="button">Restart</button> '
         '<button id="quitBtn" class="secondary" type="button">Quit</button></p>\n'
+        '        <p id="quitError" class="field-error" role="alert"></p>\n'
         f'        <p>Version: <strong id="appVersion">{html.escape(VERSION)}</strong> '
         '<button id="checkUpdateBtn" class="secondary" type="button">Check for updates</button> '
-        '<button id="applyUpdateBtn" class="on" type="button" '
-        'style="display:none;padding:8px 14px;border-radius:8px;border:0;cursor:pointer;font-weight:600">'
-        'Update and restart</button> <span id="updateStatus" class="muted"></span></p>\n'
+        '<button id="applyUpdateBtn" class="secondary" type="button" style="display:none">'
+        'Update and restart</button> <span id="updateStatus" class="muted" role="status"></span></p>\n'
         "      </div>\n"
-        "    </div>\n"
-        "  </details>\n"
-        '  <details class="card">\n'
-        "    <summary>Timings &amp; Daily Limit</summary>\n"
-        '    <div class="details-body">\n'
-        '      <p>Restore delay (s): <input id="restoreDelayInput" type="number" min="5" max="3600" style="width:70px"> '
-        'Reset time (min): <input id="resetTimeInput" type="number" min="1" max="180" style="width:70px"> '
-        '<button id="saveTimingsBtn" class="secondary" type="button">Save timers</button></p>\n'
-        '      <p>Daily mobile limit (MB, blank = unlimited): <input id="dailyLimitInput" type="number" min="0" step="1" style="width:80px"> '
-        '<button id="saveDailyLimitBtn" class="secondary" type="button">Save limit</button></p>\n'
-        "    </div>\n"
-        "  </details>\n"
-        '  <details class="card">\n'
-        "    <summary>Logs</summary>\n"
-        '    <div class="details-body">\n'
-        '      <p><strong>Campus-Blocked Log</strong> <button id="clearLogBtn" class="secondary" type="button">Clear log</button></p>\n'
-        '      <ul id="blockedLog"></ul>\n'
-        '      <p><strong>Event Log</strong> <span class="muted">(last 20)</span></p>\n'
-        '      <ul id="eventLog"></ul>\n'
         "    </div>\n"
         "  </details>\n"
     )
 
 
-def render_control_page(pair_url: str, qr_available: bool, csrf_token: str) -> str:
-    tucked = _render_tucked_sections(pair_url, qr_available)
+def _render_sites_card() -> str:
+    return (
+        '  <section id="sitesCard" class="card">\n'
+        '    <h2 class="card-title">Sites routed over mobile data</h2>\n'
+        '    <p class="muted">Ticked sites use mobile data. <strong>Unticking Claude may stop it working while this network blocks it.</strong></p>\n'
+        '    <form id="addHostForm" class="add-site-form" novalidate>\n'
+        '      <label class="field-label" for="manualHostInput">Site or URL</label>\n'
+        '      <div class="add-site-row">\n'
+        '        <input id="manualHostInput" type="text" placeholder="e.g. example.com" autocomplete="off">\n'
+        '        <button id="addHostBtn" class="secondary" type="submit">Add site</button>\n'
+        "      </div>\n"
+        '      <p id="addHostError" class="field-error" role="alert"></p>\n'
+        '      <p id="addHostMsg" class="field-info" role="status"></p>\n'
+        "    </form>\n"
+        '    <div id="undoBar" class="undo-bar" role="status">\n'
+        '      <span id="undoText"></span>\n'
+        '      <div class="undo-actions">\n'
+        '        <button id="undoRemoveBtn" class="secondary" type="button">Undo</button>\n'
+        '        <button id="dismissUndoBtn" class="secondary" type="button">Dismiss</button>\n'
+        "      </div>\n"
+        "    </div>\n"
+        '    <p id="sitesError" class="field-error" role="alert"></p>\n'
+        '    <div class="site-head" aria-hidden="true"><span>Site</span><span>Today</span><span>Daily limit (MB)</span><span></span></div>\n'
+        '    <div id="hostsBody" class="site-list"><p class="empty-state">Loading sites...</p></div>\n'
+        "  </section>\n"
+    )
+
+
+def _render_secondary_details() -> str:
+    return (
+        '  <details id="timingsCard" class="card">\n'
+        "    <summary>Timings &amp; daily limit</summary>\n"
+        '    <div class="details-body">\n'
+        '      <div class="field-grid">\n'
+        '        <div class="field-box"><label class="field-label" for="restoreDelayInput">Restore delay (seconds)</label>'
+        '<input id="restoreDelayInput" type="number" min="5" max="3600" placeholder="60"></div>\n'
+        '        <div class="field-box"><label class="field-label" for="resetTimeInput">Auto-stop after (minutes)</label>'
+        '<input id="resetTimeInput" type="number" min="1" max="180" placeholder="10"></div>\n'
+        '        <button id="saveTimingsBtn" class="secondary" type="button">Save</button>\n'
+        "      </div>\n"
+        '      <p id="timingsError" class="field-error" role="alert"></p>\n'
+        '      <div class="field-grid">\n'
+        '        <div class="field-box"><label class="field-label" for="dailyLimitInput">Daily mobile data limit (MB)</label>'
+        '<input id="dailyLimitInput" type="number" min="0" step="1" placeholder="No limit"></div>\n'
+        '        <button id="saveDailyLimitBtn" class="secondary" type="button">Save</button>\n'
+        "      </div>\n"
+        '      <p id="dailyLimitError" class="field-error" role="alert"></p>\n'
+        "    </div>\n"
+        "  </details>\n"
+        '  <details id="logsCard" class="card">\n'
+        "    <summary>Logs</summary>\n"
+        '    <div class="details-body">\n'
+        '      <div class="log-head"><strong>Blocked sites log</strong> '
+        '<button id="clearLogBtn" class="secondary" type="button">Clear log</button></div>\n'
+        '      <ul id="blockedLog" class="log-list"></ul>\n'
+        '      <p><strong>Event log</strong> <span class="muted">(last 20)</span></p>\n'
+        '      <ul id="eventLog" class="log-list"></ul>\n'
+        "    </div>\n"
+        "  </details>\n"
+    )
+
+
+def render_control_page(
+    pair_url: str,
+    qr_available: bool,
+    csrf_token: str,
+    *,
+    paired: bool = True,
+    is_windows: bool | None = None,
+) -> str:
+    pair_card = _render_pair_card(pair_url, qr_available, paired)
+    sites_card = _render_sites_card()
+    middle_cards = f"{sites_card}{pair_card}" if paired else f"{pair_card}{sites_card}"
+    secondary_cards = _render_secondary_details()
+    toggle_disabled = "" if paired else " disabled"
+    toggle_hint = "" if paired else "Pair a phone first using the QR code below."
+    stopped_js = js_string_literal(_stopped_message(is_windows))
+    script = CONTROL_SCRIPT_BODY.replace("INITIAL_PAIRED", "true" if paired else "false")
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
         f"<title>PhoneLane</title>\n<style>{CONTROL_STYLE}</style>\n"
         f"{THEME_INIT_SCRIPT}\n</head>\n<body>\n"
-        '  <div class="header-bar"><h1>PhoneLane</h1>'
-        f"{THEME_PICKER_HTML}</div>\n"
-        '  <div id="notice" class="notice"></div>\n'
-        '  <div class="card">\n'
+        '  <header class="header-bar"><h1>PhoneLane</h1>'
+        f"{THEME_PICKER_HTML}</header>\n"
+        '  <div id="notice" class="notice" role="status"></div>\n'
+        '  <main id="mainContent">\n'
+        '  <section id="statusCard" class="card">\n'
         '    <p id="plainGuide" class="guide">Checking status...</p>\n'
-        '    <p><button id="toggleBtn" class="on" type="button">Turn ON</button></p>\n'
-        '    <p><label><input id="browserProxy" type="checkbox"> '
-        "route my browser too (needed to catch blocked sites such as poki.com)</label></p>\n"
-        '    <p id="phoneStatus" class="muted">Checking the phone...</p>\n'
-        '    <p id="totalMobileUsage" class="muted">Total mobile data today: 0 B</p>\n'
-        "  </div>\n"
-        '  <div class="card">\n'
-        "    <p><strong>Sites Routed Over Mobile Data</strong></p>\n"
-        '    <p>Ticked sites use mobile data. <strong>Unticking Claude may stop it working while campus blocks it.</strong></p>\n'
-        '    <p><input id="manualHostInput" type="text" placeholder="Paste URL or domain (e.g. https://poki.com/...)" style="width:70%"> '
-        '<button id="addHostBtn" class="secondary" type="button">Add site</button></p>\n'
-        "    <table><thead><tr><th>On</th><th>Site</th><th>Today</th><th>Limit (MB)</th><th>Note</th><th></th></tr></thead>"
-        '<tbody id="hostsBody"></tbody></table>\n'
-        "  </div>\n"
-        f"{tucked}"
-        f"<script>\nconst CSRF = {csrf_token!r};\n{THEME_BIND_SCRIPT}\n{_CONTROL_SCRIPT_BODY}\n{UPDATE_SCRIPT}\n</script>\n"
+        f'    <div class="action-row"><button id="toggleBtn" class="on" type="button"{toggle_disabled}>Start</button>'
+        f'<span id="toggleHint" class="field-hint">{html.escape(toggle_hint)}</span></div>\n'
+        '    <p id="toggleError" class="field-error" role="alert"></p>\n'
+        '    <label class="check-row" for="browserProxy"><input id="browserProxy" type="checkbox">'
+        "<span>Send browser traffic through PhoneLane too</span></label>\n"
+        '    <p class="subtitle">Needed for other ticked sites and to detect blocked sites. Unticked sites stay on Wi-Fi.</p>\n'
+        '    <p id="phoneStatus" class="muted">Checking phone...</p>\n'
+        '    <p id="totalMobileUsage" class="muted">Nothing turned on yet</p>\n'
+        "  </section>\n"
+        f"{middle_cards}"
+        f"{secondary_cards}"
+        "  </main>\n"
+        f"<script>\nconst CSRF = {csrf_token!r};\nconst STOPPED_MESSAGE = {stopped_js};\n"
+        f"{THEME_BIND_SCRIPT}\n{script}\n{UPDATE_SCRIPT}\n</script>\n"
         "</body>\n</html>\n"
     )

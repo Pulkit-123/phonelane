@@ -24,7 +24,7 @@ from traffic_store import TrafficPolicyManager
 DEFAULT_PORT = 8766
 MAX_KNOWN_IPS = 5
 _STATUS_ERRORS = (urllib.error.URLError, OSError, ValueError, TypeError)
-_RESTORE_FAILED_MSG = "Could not restore Claude's settings.json. Fix or free up that file, then try again."
+_RESTORE_FAILED_MSG = "Could not restore Claude Code's settings.json. Check that the file is not locked or read-only, then try again."
 
 
 class PhoneLaneController:
@@ -69,7 +69,7 @@ class PhoneLaneController:
         self.traffic.on_hosts_changed = self.push_config_best_effort
         self.traffic.on_event = self.event_log.record
         if self.state.get("active") or isinstance(self.state.get("settings_backup"), dict) or isinstance(self.state.get("mac_backup"), dict):
-            self._restore_settings(clear_wanted=False, reason="Recovered from an unexpected exit; settings restored.")
+            self._restore_settings(clear_wanted=False, reason="Recovered after an unexpected stop. Settings were restored.")
         if self._should_auto_enable_at_start():
             self.state["wanted_on"] = True
             with contextlib.suppress(OSError):
@@ -291,13 +291,13 @@ class PhoneLaneController:
         with self.lock:
             phone_ip, proxy_port, cert_fp, token = self._phone_conn_fields_locked()
         if not phone_ip:
-            raise RuntimeError("No phone paired yet.")
+            raise RuntimeError("Pair a phone first by scanning the QR code.")
         try:
             self._call_status(phone_ip, proxy_port, token, cert_fp)
         except phone_client.PhoneAuthError as exc:
             raise RuntimeError("Phone refused this laptop (removed on phone). Re-scan the QR code to pair again.") from exc
         except _STATUS_ERRORS as exc:
-            raise RuntimeError(f"Phone did not answer /status: {exc}") from exc
+            raise RuntimeError(f"Could not reach your phone ({exc}). Check that PhoneLane is started on your phone and both devices are on the same network.") from exc
 
         with self.lock:
             was_active = bool(self.state.get("active", False))
@@ -337,7 +337,7 @@ class PhoneLaneController:
         with self.lock:
             phone_ip, proxy_port, cert_fp, token = self._phone_conn_fields_locked()
         if not phone_ip:
-            raise RuntimeError("No phone paired yet.")
+            raise RuntimeError("Pair a phone first by scanning the QR code.")
         if phone_client.accepts_fp_arg(self.test_runner, 4):
             return self.test_runner(phone_ip, proxy_port, token, cert_fp)
         return self.test_runner(phone_ip, proxy_port, token)
@@ -444,7 +444,7 @@ class PhoneLaneController:
 
         if slept_too_long:
             mins = int(reset_secs // 60)
-            msg = f"PhoneLane stopped: Mac slept for over {mins} minutes without the phone; settings restored."
+            msg = f"PhoneLane stopped because your laptop slept for over {mins} minutes without the phone. Settings were restored."
             self._exit_after_timeout(msg)
             return
         self.traffic.probe_campus_hosts_if_needed((self.lan_ip_getter(), self.gateway_finder()), self.direct_prober)
@@ -476,10 +476,10 @@ class PhoneLaneController:
 
         if action == "exit":
             self.event_log.record("phone lost", f"{reset_mins}m")
-            self._exit_after_timeout(f"PhoneLane stopped: phone unreachable for {reset_mins} minutes; settings restored.")
+            self._exit_after_timeout(f"PhoneLane stopped because your phone did not answer for {reset_mins} minutes. Settings were restored.")
         elif action == "restore":
             self.event_log.record("phone lost", f"{int(restore_secs)}s")
-            msg = f"Waiting for phone — stopped answering for {int(restore_secs)} seconds; settings restored automatically."
+            msg = f"Waiting for phone. It did not answer for {int(restore_secs)} seconds, so settings were restored automatically."
             self._restore_settings(clear_wanted=False, reason=msg)
 
     def generate_qr(self, lan_ip: str) -> None:

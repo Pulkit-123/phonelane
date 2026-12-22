@@ -75,7 +75,7 @@ def recover_if_needed(
                 state.pop("mac_backup", None)
                 restored = True
         state["active"] = False
-        state["auto_restored_msg"] = "Recovered from an unexpected exit; settings restored."
+        state["auto_restored_msg"] = "Recovered after an unexpected stop. Settings were restored."
         with contextlib.suppress(OSError):
             save_json_dict(state_path, state)
 

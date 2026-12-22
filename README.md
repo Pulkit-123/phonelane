@@ -2,7 +2,7 @@
 
 Send only the blocked sites through your Android phone's mobile data. Everything else stays on Wi-Fi.
 
-Some networks block services you need, for example a campus Wi-Fi that breaks `api.anthropic.com` with certificate errors. A full hotspot fixes that, but it moves *all* your traffic onto mobile data. PhoneLane moves only the hosts you choose.
+Some networks block services you need, for example a restricted Wi-Fi network that breaks `api.anthropic.com` with certificate errors. A full hotspot fixes that, but it moves *all* your traffic onto mobile data. PhoneLane moves only the hosts you choose.
 
 - **Laptop:** a Python script (macOS or Windows, standard library only) with a control page in your browser.
 - **Phone:** a small Android app (Android 10+) that relays the chosen connections over mobile data.
@@ -90,16 +90,16 @@ Leave the terminal window open. A control page opens in your browser.
 
 ### 3. Pair the phone
 
-1. On the control page, open **Pairing QR & Controls**.
+1. On the control page, open **Pairing QR & controls**.
 2. Scan the code with the phone's camera.
-3. First time only: tap **1. Download PhoneLane APK** and install it (allow installs from your browser). Then scan the code again.
+3. First time only: tap **1. Download PhoneLane** and install it (allow installs from your browser). Then scan the code again.
 4. Tap **2. Open PhoneLane** and confirm.
 5. Tap **Start** in the app. The laptop page should show **Connected**.
 
 ## Daily use
 
 1. Start PhoneLane on the laptop and tap **Start** in the phone app.
-2. Press **Turn ON** on the control page if it is not on already. Tick **route my browser too** for websites.
+2. Press **Start** on the control page if it is not on already. Tick **Send browser traffic through PhoneLane too** for websites.
 3. When you finish, press **Quit**. PhoneLane puts your settings back.
 
 ### What you can do on the control page
@@ -116,9 +116,9 @@ Leave the terminal window open. A control page opens in your browser.
 
 The Android app has three tabs in the bottom bar:
 
-- **Laptop:** relay status with **Start**/**Stop**, **Mobile data** (today's usage, **Send Claude over mobile data** switch, and friend daily limit once a laptop is paired), and **Paired laptops**.
-- **Apps:** per-app **Private DNS** and **Mobile-data fallback** over a local VPN, with **All** / **On** filters, search, and a detail sheet for each app showing its monthly Wi-Fi and mobile usage. You can also toggle phone routing from the **Phone routing** Quick Settings tile, and PhoneLane recovers routing after a reboot or notifies you if another VPN takes over.
-- **Settings:** **Private DNS provider** (DoT hostname), **Phone routing usage** (monthly totals, optional monthly mobile data limit in MB, and **How phone routing works & privacy**), **Appearance** (System, Light, Sepia, Dark), **Check for updates**, and **Quit PhoneLane**.
+- **Laptop:** relay status with **Start**/**Stop**, **Mobile data** (today's usage, **Route laptop sites over mobile data** switch, and friend daily limit once a laptop is paired), and **Paired laptops**.
+- **Apps:** per-app **Private DNS** and **Mobile-data fallback** over a local VPN, with **All** / **On** filters, search, and a detail sheet for each app showing its monthly mobile and Wi-Fi usage. You can also toggle phone routing from the **Phone routing** Quick Settings tile, and PhoneLane recovers routing after a reboot or notifies you if another VPN takes over.
+- **Settings:** **Private DNS provider** (DoT hostname), **Phone routing usage** (monthly totals, optional monthly mobile data limit in MB, and **How phone routing works & privacy**), **Appearance** (Auto, Light, Sepia, Dark), **Check for updates**, and **Quit PhoneLane**.
 
 ### Sharing one phone
 
@@ -139,14 +139,14 @@ Relaying while Claude is busy cost roughly 4 to 5 percent battery an hour in one
 
 ## Updating
 
-Both the laptop control page (under **Pairing QR & Controls**) and the Android app (**Settings** tab) have a **Check for updates** button. Updates are only checked when you click it.
+Both the laptop control page (under **Pairing QR & controls**) and the Android app (**Settings** tab) have a **Check for updates** button. Updates are only checked when you click it.
 
 - **From 1.0:** install 1.1 by hand once, because 1.0 did not have the update button.
 - **Android signing key:** Android only accepts an update signed with the same key, so an APK you built locally cannot update a release APK without uninstalling first.
 
 ## What it changes on your laptop
 
-All of it is undone by **Turn OFF** or **Quit**.
+All of it is undone by **Stop** or **Quit**.
 
 - Sets `HTTPS_PROXY` in `~/.claude/settings.json` (`%USERPROFILE%\.claude\settings.json`) to the local relay.
 - With browser routing on, sets the system's automatic proxy (PAC) address.
@@ -202,7 +202,7 @@ Then run `python3 mac/phonelane.py` (it works on Windows too, despite the folder
 
 ## Status
 
-Version 1.1.1. In daily use on macOS with a Pixel. Not yet tried on a real Windows machine or other phone brands. Bug reports are welcome.
+Version 1.1.1. In daily use on macOS with an Android phone. Not yet tried on a real Windows machine or other phone brands. Bug reports are welcome.
 
 ## Licence
 

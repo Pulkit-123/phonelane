@@ -195,6 +195,15 @@ public final class ThemePalette {
         return d;
     }
 
+    /** One look for every pick-one control: tinted fill, thick accent edge and bold, so it reads at a glance. */
+    void styleChoice(android.widget.Button b, boolean active, float radiusPx, float density) {
+        int tint = (accentText & 0x00FFFFFF) | 0x47000000;
+        b.setBackground(focusableRect(active ? tint : surface, active ? accentText : border, accentText,
+                radiusPx, Math.round((active ? 2 : 1) * density), Math.round(3 * density)));
+        b.setTextColor(active ? text : muted);
+        b.setTypeface(fontWeight(active));
+    }
+
     public static GradientDrawable strokedRect(
             int fillColor, int strokeColor, float radiusPx, int strokeWidthPx) {
         GradientDrawable d = roundedRect(fillColor, radiusPx);

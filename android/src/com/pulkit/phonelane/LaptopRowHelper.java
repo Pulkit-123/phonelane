@@ -315,7 +315,7 @@ final class LaptopRowHelper {
         return actions;
     }
 
-    private static Button buildCancelDialogButton(Context ctx, ThemePalette palette) {
+    static Button buildCancelDialogButton(Context ctx, ThemePalette palette) {
         Button cancelBtn = new Button(ctx, null, android.R.attr.borderlessButtonStyle);
         cancelBtn.setText("Cancel");
         cancelBtn.setAllCaps(false);

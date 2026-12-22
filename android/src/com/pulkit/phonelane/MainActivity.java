@@ -388,8 +388,8 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         providerInput.setBackground(ThemePalette.focusableRect(
                 palette.surfaceSub, palette.border, palette.accentText, dp(8), dp(1), dp(2)));
         saveProviderBtn.setBackground(ThemePalette.focusableRect(
-                palette.primary, 0, palette.text, dp(12), 0, dp(3)));
-        saveProviderBtn.setTextColor(palette.onPrimary);
+                palette.surface, palette.border, palette.accentText, dp(12), dp(1), dp(2)));
+        saveProviderBtn.setTextColor(palette.accentText);
         if (providerErrorShown) {
             providerHintText.setTextColor(palette.errorText);
         } else {
@@ -409,15 +409,7 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         for (int i = 0; i < themeButtons.length; i++) {
             boolean active = modes[i] == selected;
             Button b = themeButtons[i];
-            b.setBackground(ThemePalette.focusableRect(
-                    palette.surface,
-                    active ? palette.accentText : palette.border,
-                    palette.accentText,
-                    dp(12),
-                    active ? dp(2) : dp(1),
-                    dp(3)));
-            b.setTextColor(active ? palette.accentText : palette.muted);
-            b.setTypeface(ThemePalette.fontWeight(active));
+            palette.styleChoice(b, active, dp(12), getResources().getDisplayMetrics().density);
         }
         bottomBar.setBackgroundColor(palette.surface);
         bottomBarDivider.setBackgroundColor(palette.border);

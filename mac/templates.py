@@ -29,7 +29,7 @@ def _stopped_message(is_windows: bool | None = None) -> str:
 
 def _render_qr_block(qr_available: bool, pair_url: str = "") -> str:
     if qr_available:
-        return '<div class="qr-tile"><img src="/qr.png" alt="Pairing QR code" width="220" height="220" onerror="this.parentNode.textContent=\'QR code unavailable. Open the address below on your phone.\'"></div>'
+        return '<div class="qr-tile"><img src="/qr.png" alt="Pairing QR code" width="220" height="220" onerror="this.parentNode.outerHTML=\'<p class=muted>QR code unavailable. Open the address below on your phone.</p>\'"></div>'
     escaped = html.escape(pair_url)
     link_part = f"<br><code>{escaped}</code>" if escaped else ""
     return (

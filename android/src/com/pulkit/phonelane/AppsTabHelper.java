@@ -152,15 +152,7 @@ final class AppsTabHelper {
     }
 
     private void styleChip(Button btn, boolean active) {
-        btn.setBackground(ThemePalette.focusableRect(
-                palette.surface,
-                active ? palette.accentText : palette.border,
-                palette.accentText,
-                dp(16),
-                active ? dp(2) : dp(1),
-                dp(3)));
-        btn.setTextColor(active ? palette.accentText : palette.muted);
-        btn.setTypeface(ThemePalette.fontWeight(active));
+        palette.styleChoice(btn, active, dp(16), activity.getResources().getDisplayMetrics().density);
     }
 
     void refreshStatus() {
@@ -338,6 +330,11 @@ final class AppsTabHelper {
                     refreshStatus();
                     host.onRebuildVpnIfRunning();
                 });
+        Button done = LaptopRowHelper.buildCancelDialogButton(activity, palette);
+        done.setText("Done");
+        done.setTextColor(palette.accentText);
+        done.setOnClickListener(v -> dialog.dismiss());
+        sheet.addView(done, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
         return sheet;
     }
 

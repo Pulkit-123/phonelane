@@ -19,6 +19,7 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import com.pulkit.phonelane.core.DnsHostname;
@@ -78,12 +79,14 @@ final class AppsTabHelper {
         listView = root.findViewById(R.id.apps_list_view);
         emptyText = root.findViewById(R.id.apps_empty_text);
 
+        scrollHeaderWithList((ViewGroup) root);
         listView.setAdapter(adapter);
         listView.setDivider(new ColorDrawable(Color.TRANSPARENT));
         listView.setDividerHeight(dp(8));
         listView.setOnItemClickListener((parent, view, pos, id) -> {
-            if (pos >= 0 && pos < visibleApps.size()) {
-                showAppSheet(visibleApps.get(pos));
+            int index = pos - listView.getHeaderViewsCount();
+            if (index >= 0 && index < visibleApps.size()) {
+                showAppSheet(visibleApps.get(index));
             }
         });
 
@@ -103,6 +106,27 @@ final class AppsTabHelper {
             }
         });
         loadAppsAsync();
+    }
+
+    /**
+     * Moves everything above the list into its header, so it scrolls away with the apps.
+     * With large text on a small screen a fixed header leaves the list no height at all.
+     */
+    private void scrollHeaderWithList(ViewGroup root) {
+        LinearLayout header = new LinearLayout(activity);
+        header.setOrientation(LinearLayout.VERTICAL);
+        while (root.getChildAt(0) != listView) {
+            View child = root.getChildAt(0);
+            root.removeViewAt(0);
+            header.addView(child, child.getLayoutParams());
+        }
+        root.removeView(emptyText);
+        header.addView(emptyText, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        emptyText.setPadding(0, dp(24), 0, dp(24));
+        ((ViewGroup.MarginLayoutParams) listView.getLayoutParams()).topMargin = 0;
+        listView.setItemsCanFocus(true);
+        listView.addHeaderView(header, null, false);
     }
 
     private void setFilter(boolean onlyOn) {
@@ -204,7 +228,6 @@ final class AppsTabHelper {
         if (!appsLoaded) {
             summaryText.setText("Loading apps...");
             filterOnBtn.setText("On (0)");
-            listView.setVisibility(View.GONE);
             emptyText.setVisibility(View.VISIBLE);
             emptyText.setText("Loading apps...");
             return;
@@ -221,14 +244,12 @@ final class AppsTabHelper {
         visibleApps = AppListHelper.filterApps(activity, allApps, filterOnlyOn, query);
         adapter.notifyDataSetChanged();
         if (visibleApps.isEmpty()) {
-            listView.setVisibility(View.GONE);
             emptyText.setVisibility(View.VISIBLE);
             emptyText.setText(filterOnlyOn && query.trim().isEmpty()
                     ? "Nothing turned on yet."
                     : "No matching apps.");
         } else {
             emptyText.setVisibility(View.GONE);
-            listView.setVisibility(View.VISIBLE);
         }
     }
 
@@ -238,7 +259,9 @@ final class AppsTabHelper {
         }
         Dialog dialog = new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        dialog.setContentView(buildSheetContent(dialog, app));
+        ScrollView scroll = new ScrollView(activity); // large text can make the sheet taller than the screen
+        scroll.addView(buildSheetContent(dialog, app));
+        dialog.setContentView(scroll);
         Window w = dialog.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));

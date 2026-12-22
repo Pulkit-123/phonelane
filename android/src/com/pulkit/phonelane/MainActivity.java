@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -74,6 +75,7 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     private ThemePalette palette;
     private String selectedTab = TAB_LAPTOP;
     private boolean pendingStartVpnAfterNotif;
+    private boolean pendingStartRelayAfterNotif;
     private boolean providerErrorShown;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -294,16 +296,24 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     }
 
     private void startVpnWithConsent() {
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                        != PackageManager.PERMISSION_GRANTED
-                && !VpnState.wasNotificationPromptedOnStart(this)) {
-            VpnState.markNotificationPromptedOnStart(this);
+        if (askForNotificationsOnce()) {
             pendingStartVpnAfterNotif = true;
-            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
             return;
         }
         proceedStartVpnWithConsent();
+    }
+
+    /** True if the system prompt is now showing; the caller starts its service when it closes. */
+    private boolean askForNotificationsOnce() {
+        if (Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        == PackageManager.PERMISSION_GRANTED
+                || VpnState.wasNotificationPromptedOnStart(this)) {
+            return false;
+        }
+        VpnState.markNotificationPromptedOnStart(this);
+        requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
+        return true;
     }
 
     private void proceedStartVpnWithConsent() {
@@ -346,10 +356,16 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_VPN_CONSENT && resultCode == RESULT_OK) {
-            startForegroundService(new Intent(this, PhoneVpnService.class));
-            uiHandler.postDelayed(() -> appsTab.refreshStatus(), 200);
+        if (requestCode != REQ_VPN_CONSENT) {
+            return;
         }
+        if (resultCode == RESULT_OK) {
+            VpnState.setLastError(null);
+            startForegroundService(new Intent(this, PhoneVpnService.class));
+        } else {
+            VpnState.setLastError("Android's VPN permission was not given. Tap Start to try again.");
+        }
+        uiHandler.postDelayed(() -> appsTab.refreshStatus(), 200);
     }
 
     private void applyWindowInsets() {
@@ -362,6 +378,11 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
             tabApps.setPadding(base + sys[0], base, base + sys[2], dp(8));
             settingsContentContainer.setPadding(base + sys[0], base, base + sys[2], base);
             bottomBar.setPadding(sys[0], 0, sys[2], sys[3]);
+            // With the keyboard up, end the screen above it so the field being typed in stays visible.
+            int keyboard = Build.VERSION.SDK_INT >= 30
+                    ? insets.getInsets(WindowInsets.Type.ime()).bottom : 0;
+            bottomBar.setVisibility(keyboard > 0 ? View.GONE : View.VISIBLE);
+            v.setPadding(0, 0, 0, keyboard);
             return insets;
         });
     }
@@ -473,6 +494,11 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
             pendingStartVpnAfterNotif = false;
             proceedStartVpnWithConsent();
         }
+        if (requestCode == REQ_POST_NOTIFICATIONS && pendingStartRelayAfterNotif) {
+            pendingStartRelayAfterNotif = false;
+            startForegroundService(new Intent(this, ProxyService.class));
+            uiHandler.postDelayed(this::refreshUi, 200);
+        }
     }
 
     @Override
@@ -480,6 +506,9 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         Intent serviceIntent = new Intent(this, ProxyService.class);
         if (AppState.isServiceRunning()) {
             stopService(serviceIntent);
+        } else if (askForNotificationsOnce()) {
+            pendingStartRelayAfterNotif = true;
+            return;
         } else {
             startForegroundService(serviceIntent);
         }

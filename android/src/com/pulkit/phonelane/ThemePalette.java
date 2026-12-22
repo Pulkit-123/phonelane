@@ -151,51 +151,10 @@ public final class ThemePalette {
             return sepia();
         }
         boolean dark = effective == ThemeMode.DARK;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            return dynamicPalette(context, dark);
-        }
-        return dark ? fallbackDark() : fallbackLight();
+        return dark ? darkPalette() : lightPalette();
     }
 
-    private static ThemePalette dynamicPalette(Context ctx, boolean dark) {
-        if (dark) {
-            int accentFill = ctx.getColor(android.R.color.system_accent1_200);
-            int accentInk = accentFill;
-            int neutralBorder = ctx.getColor(android.R.color.system_neutral2_400);
-            return new Builder()
-                    .surfaces(true,
-                            ctx.getColor(android.R.color.system_neutral1_900),
-                            ctx.getColor(android.R.color.system_neutral1_800),
-                            ctx.getColor(android.R.color.system_neutral1_700))
-                    .ink(
-                            ctx.getColor(android.R.color.system_neutral1_50),
-                            ctx.getColor(android.R.color.system_neutral2_200),
-                            neutralBorder)
-                    .actions(accentFill, ctx.getColor(android.R.color.system_accent1_900), accentInk,
-                            0xFFB3261E, 0xFFFFFFFF, 0xFFF28B82)
-                    .dots(0xFF81C995, 0xFFFDD663, 0xFF9AA0A6, 0xFFF28B82)
-                    .switches(neutralBorder, ctx.getColor(android.R.color.system_neutral1_50))
-                    .build();
-        }
-        int accentFill = ctx.getColor(android.R.color.system_accent1_600);
-        int neutralBorder = ctx.getColor(android.R.color.system_neutral2_500);
-        return new Builder()
-                .surfaces(false,
-                        ctx.getColor(android.R.color.system_neutral1_50),
-                        ctx.getColor(android.R.color.system_neutral1_0),
-                        ctx.getColor(android.R.color.system_neutral1_100))
-                .ink(
-                        ctx.getColor(android.R.color.system_neutral1_900),
-                        ctx.getColor(android.R.color.system_neutral2_600),
-                        neutralBorder)
-                .actions(accentFill, ctx.getColor(android.R.color.system_neutral1_0), accentFill,
-                        0xFFB3261E, 0xFFFFFFFF, 0xFFB3261E)
-                .dots(0xFF188038, 0xFFB06000, 0xFF6C727A, 0xFFB3261E)
-                .switches(neutralBorder, 0xFFFFFFFF)
-                .build();
-    }
-
-    private static ThemePalette fallbackLight() {
+    private static ThemePalette lightPalette() {
         return new Builder()
                 .surfaces(false, 0xFFF5F6FA, 0xFFFFFFFF, 0xFFECEEF4)
                 .ink(0xFF1A1C1E, 0xFF525760, 0xFF727780)
@@ -206,7 +165,7 @@ public final class ThemePalette {
                 .build();
     }
 
-    private static ThemePalette fallbackDark() {
+    private static ThemePalette darkPalette() {
         return new Builder()
                 .surfaces(true, 0xFF111318, 0xFF1D2026, 0xFF282C34)
                 .ink(0xFFE8EAF0, 0xFFA8AEBA, 0xFF78808F)

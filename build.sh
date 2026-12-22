@@ -35,7 +35,7 @@ while IFS= read -r -d '' file; do
   JAVA_SOURCES+=("$file")
 done < <(find "$ROOT_DIR/android/src" "$BUILD_DIR/gen" -name '*.java' -print0)
 
-javac --release 17 -cp "$ANDROID_JAR" -d "$BUILD_DIR/obj" "${JAVA_SOURCES[@]}"
+javac -encoding UTF-8 --release 17 -cp "$ANDROID_JAR" -d "$BUILD_DIR/obj" "${JAVA_SOURCES[@]}"
 
 CLASS_FILES=()
 while IFS= read -r -d '' file; do

@@ -22,7 +22,7 @@ while IFS= read -r -d '' file; do
   CORE_SOURCES+=("$file")
 done < <(find "$ROOT_DIR/android/src/com/pulkit/phonelane/core" "$ROOT_DIR/android/test/com/pulkit/phonelane/core" -name '*.java' -print0)
 
-javac --release 17 -d "$JVM_OUT" "${CORE_SOURCES[@]}"
+javac -encoding UTF-8 --release 17 -d "$JVM_OUT" "${CORE_SOURCES[@]}"
 KEYSTORE_PATH="$TMP_DIR/test.p12"
 keytool -genkeypair -keystore "$KEYSTORE_PATH" -storetype PKCS12 \
   -alias phonelane -keyalg EC -groupname secp256r1 -validity 365 \

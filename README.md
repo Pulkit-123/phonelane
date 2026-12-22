@@ -96,6 +96,13 @@ Leave the terminal window open. A control page opens in your browser.
 4. Tap **2. Open PhoneLane** and confirm.
 5. Tap **Start** in the app. The laptop page should show **Connected**.
 
+## Installed from F-Droid?
+
+- You have the phone app. **Mobile-data fallback** and **Private DNS** (Apps tab) work on their own, with no laptop.
+- For a laptop, download the laptop part (step 1 above) and pair (step 3). Skip **Download PhoneLane**: you already have the app.
+- F-Droid updates the app. F-Droid and GitHub builds are signed with different keys, so switching between them means uninstalling first.
+- What the app stores, sends and asks permission for: [PRIVACY.md](PRIVACY.md).
+
 ## Daily use
 
 1. Start PhoneLane on the laptop and tap **Start** in the phone app.

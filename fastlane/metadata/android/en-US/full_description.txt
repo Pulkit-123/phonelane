@@ -1,0 +1,19 @@
+PhoneLane helps when a campus, office or hotel Wi-Fi blocks or breaks a service you need. It uses your phone's mobile data for that, and leaves the rest on Wi-Fi.
+
+On the phone:
+* Mobile-data fallback: for the apps you choose, connections that are blocked on Wi-Fi are retried on mobile data.
+* Private DNS (DNS-over-TLS) for the apps you choose.
+* An optional monthly mobile data limit, and usage for each app.
+
+For your laptop:
+* Pair by scanning a QR code. The sites you tick then go over your phone's mobile data, over an encrypted link on your local network.
+* The laptop part is a Python script for macOS or Windows, downloaded separately from the project page.
+
+No account, no sign-up, no PhoneLane server, no ads. Free and open source (MIT).
+
+Good to know:
+* Mobile data may cost money.
+* The app uses Android's VPN service locally, so it cannot run alongside another VPN.
+* To decide which way to send traffic it sees host names and addresses, not the contents of encrypted pages.
+* For apps with fallback on, it makes test TLS connections (no app data) to sites those apps open.
+* Check your network's acceptable-use rules before using it.

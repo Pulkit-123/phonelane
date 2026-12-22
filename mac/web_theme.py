@@ -179,10 +179,20 @@ CONTROL_STYLE = THEME_CSS + """
 """
 
 
+def js_string_literal(value: str) -> str:
+    """Encode a string as a JS literal safe inside an HTML <script> element."""
+    return (
+        json.dumps(value)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+
+
 def render_pair_page(mac_ip: str, port: int, laptop_name: str = "") -> str:
     """Render the phone-side pairing page; reads secret from URL fragment in JS."""
-    mac_json = json.dumps(mac_ip)
-    name_json = json.dumps(laptop_name.strip())
+    mac_json = js_string_literal(mac_ip)
+    name_json = js_string_literal(laptop_name.strip())
     display_label = f"{laptop_name.strip()} ({mac_ip}:{port})" if laptop_name.strip() else f"{mac_ip}:{port}"
     return f"""<!doctype html>
 <html lang="en">

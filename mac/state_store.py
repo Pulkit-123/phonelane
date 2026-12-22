@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
 import platform_support
+from traffic_rules import (
+    DEFAULT_RESET_TIME_MINS,
+    DEFAULT_RESTORE_DELAY_SECS,
+    find_matching_claude_host,
+    normalize_host,
+    validate_timings,
+)
 
 NO_PROXY_VALUE = "localhost,127.0.0.1,::1"
 
@@ -36,8 +45,8 @@ def atomic_write_bytes(path: Path, data: bytes, mode: int = 0o600) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=".phonelane-", dir=str(path.parent))
     try:
-        platform_support.set_private_mode(tmp_name, mode)
         with os.fdopen(fd, "wb") as handle:
+            platform_support.set_private_mode(tmp_name, mode)
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
@@ -108,14 +117,17 @@ def _restore_env_key(env: dict[str, Any], key: str, had_key: bool, prev_val: Any
 
 
 def restore_claude_settings(settings_path: Path, backup: dict[str, Any]) -> bool:
+    """False only if the file may still hold our proxy: the caller must then keep the backup."""
     if not settings_path.exists():
-        return False
+        return True
     try:
         data = load_json_dict(settings_path)
-    except (json.JSONDecodeError, ValueError, TypeError):
+    except (json.JSONDecodeError, OSError, ValueError, TypeError):
         return False
 
     env = data.get("env")
+    if env is None:
+        return True
     if not isinstance(env, dict):
         return False
 
@@ -127,7 +139,10 @@ def restore_claude_settings(settings_path: Path, backup: dict[str, Any]) -> bool
     )
     if not backup.get("had_env") and len(env) == 0:
         data.pop("env", None)
-    save_json_dict(settings_path, data)
+    try:
+        save_json_dict(settings_path, data)
+    except OSError:
+        return False
     return True
 
 
@@ -142,3 +157,127 @@ def restore_mac_autoproxy(backup: dict[str, Any] | None) -> None:
 def render_qr_png(swift_script: Path, url: str, out_png: Path) -> bytes | None:
     """Render a QR code PNG via mac/qr.swift on macOS or pure Python on Windows."""
     return platform_support.render_qr_png(swift_script, url, out_png)
+
+
+def _as_nonneg_int(val: Any, default: int = 0) -> int:
+    if isinstance(val, bool):
+        return default
+    try:
+        num = int(val)
+    except (ValueError, TypeError, OverflowError):
+        return default
+    return num if num >= 0 else default
+
+
+def _sanitize_int_map(raw: Any) -> dict[str, int]:
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, int] = {}
+    for k, v in raw.items():
+        if isinstance(k, str) and k:
+            out[k] = _as_nonneg_int(v, 0)
+    return out
+
+
+def _sanitize_custom_hosts(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        host = normalize_host(str(entry.get("host", ""))) if isinstance(entry.get("host"), str) else None
+        if not host or host in seen or find_matching_claude_host(host) is not None:
+            continue
+        seen.add(host)
+        src = entry.get("source")
+        out.append({
+            "host": host,
+            "enabled": bool(entry.get("enabled", True)),
+            "source": src if isinstance(src, str) and src in ("manual", "auto") else "manual",
+        })
+    return out
+
+
+def _sanitize_blocked_log(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        host, reason = entry.get("host"), entry.get("reason")
+        ts = entry.get("ts")
+        if isinstance(host, str) and isinstance(reason, str) and isinstance(ts, (int, float)) and not isinstance(ts, bool):
+            out.append({"host": host, "reason": reason, "ts": float(ts)})
+    return out
+
+
+def _sanitize_strings(raw: Any) -> list[str]:
+    return [v for v in raw if isinstance(v, str) and v] if isinstance(raw, list) else []
+
+
+def sanitize_state_dict(loaded: dict[str, Any]) -> dict[str, Any]:
+    """Coerce or reset any corrupted/wrong-typed fields in a loaded state.json dict."""
+    state = dict(loaded)
+    for key in ("phone_ip", "cert_fp", "auto_restored_msg", "token"):
+        if not isinstance(state.get(key), str):
+            state[key] = ""
+    for key in ("active", "wanted_on", "last_action_off", "browser_proxy"):
+        state[key] = bool(state.get(key, False))
+    port = _as_nonneg_int(state.get("proxy_port", 8765), 8765)
+    state["proxy_port"] = port if 1 <= port <= 65535 else 8765
+    raw_ips = state.get("known_ips")
+    state["known_ips"] = _sanitize_strings(raw_ips)[:5]
+    try:
+        delay, reset_min = validate_timings(state.get("restore_delay_s"), state.get("reset_time_min"))
+    except (ValueError, OverflowError):
+        delay, reset_min = DEFAULT_RESTORE_DELAY_SECS, DEFAULT_RESET_TIME_MINS
+    state["restore_delay_s"], state["reset_time_min"] = delay, reset_min
+    state["daily_limit_bytes"] = _as_nonneg_int(state.get("daily_limit_bytes", 0), 0)
+    state["total_bytes_today"] = _as_nonneg_int(state.get("total_bytes_today", 0), 0)
+    for key in ("site_limits", "group_limits", "site_bytes_today"):
+        state[key] = _sanitize_int_map(state.get(key))
+    raw_disabled = state.get("claude_disabled")
+    state["claude_disabled"] = _sanitize_strings(raw_disabled)
+    raw_campus = state.get("campus_ok_map")
+    state["campus_ok_map"] = {k: bool(v) for k, v in raw_campus.items() if isinstance(k, str)} if isinstance(raw_campus, dict) else {}
+    state["custom_hosts"] = _sanitize_custom_hosts(state.get("custom_hosts"))
+    state["blocked_log"] = _sanitize_blocked_log(state.get("blocked_log"))
+    for key in ("settings_backup", "mac_backup"):
+        if key in state and not isinstance(state.get(key), dict):
+            state.pop(key, None)
+    return state
+
+
+def read_pid_info(pid_path: Path) -> dict[str, Any] | None:
+    if not pid_path.exists():
+        return None
+    try:
+        return load_json_dict(pid_path)
+    except (json.JSONDecodeError, OSError, ValueError, TypeError):
+        return None
+
+
+def write_pid_file(state_dir: Path, port: int, relay_port: int, boot_id: str) -> None:
+    save_json_dict(state_dir / "phonelane.pid", {"pid": os.getpid(), "port": port, "relay_port": relay_port, "boot_id": boot_id})
+
+
+def remove_pid_file(state_dir: Path) -> None:
+    pid_path = state_dir / "phonelane.pid"
+    info = read_pid_info(pid_path)
+    if info is not None and info.get("pid") == os.getpid():
+        with contextlib.suppress(OSError):
+            pid_path.unlink(missing_ok=True)
+
+
+def wait_for_pid_exit(pid: int, pid_path: Path, deadline: float, alive_fn: Any = is_pid_alive) -> bool:
+    while True:
+        if not alive_fn(pid):
+            with contextlib.suppress(OSError):
+                pid_path.unlink(missing_ok=True)
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.1)

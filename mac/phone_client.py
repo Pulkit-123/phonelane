@@ -12,6 +12,7 @@ import socket
 import ssl
 import subprocess
 import threading
+import time
 from typing import Any
 
 import platform_support
@@ -83,7 +84,11 @@ def open_pinned_tls_socket(
 def read_http_head(sock: socket.socket) -> tuple[int, dict[str, str], bytes]:
     """Read HTTP status code, lowercased headers, and any buffered body prefix."""
     buf = bytearray()
+    sock_to = sock.gettimeout()
+    deadline = time.monotonic() + (sock_to if sock_to and sock_to > 0 else 10.0)
     while b"\r\n\r\n" not in buf:
+        if time.monotonic() > deadline:
+            raise TimeoutError("Timed out reading HTTP headers")
         chunk = sock.recv(4096)
         if not chunk:
             break
@@ -109,9 +114,12 @@ def read_http_head(sock: socket.socket) -> tuple[int, dict[str, str], bytes]:
 
 
 def _read_http_body(sock: socket.socket, headers: dict[str, str], prefix: bytes) -> bytes:
+    max_body = 1024 * 1024
     chunks = [prefix]
     if "content-length" in headers:
         target = int(headers["content-length"])
+        if target < 0 or target > max_body:
+            raise OSError("Invalid HTTP Content-Length")
         have = len(prefix)
         while have < target:
             data = sock.recv(min(16384, target - have))
@@ -120,11 +128,13 @@ def _read_http_body(sock: socket.socket, headers: dict[str, str], prefix: bytes)
             chunks.append(data)
             have += len(data)
         return b"".join(chunks)[:target]
-    while True:
-        data = sock.recv(16384)
+    have = len(prefix)
+    while have < max_body:
+        data = sock.recv(min(16384, max_body - have))
         if not data:
             break
         chunks.append(data)
+        have += len(data)
     return b"".join(chunks)
 
 

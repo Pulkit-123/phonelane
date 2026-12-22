@@ -280,7 +280,14 @@ def apply_autoproxy(pac_url: str, service: str = "Wi-Fi") -> dict[str, Any]:
     out = _run_networksetup(["-getautoproxyurl", service])
     prev_url, prev_enabled = _parse_autoproxy_output(out)
     _run_networksetup(["-setautoproxyurl", service, pac_url])
-    _run_networksetup(["-setautoproxystate", service, "on"])
+    try:
+        _run_networksetup(["-setautoproxystate", service, "on"])
+    except BaseException:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            if prev_url:
+                _run_networksetup(["-setautoproxyurl", service, prev_url])
+            _run_networksetup(["-setautoproxystate", service, "on" if prev_enabled else "off"])
+        raise
     return {
         "skipped": False,
         "platform": "darwin",
@@ -317,8 +324,8 @@ def render_qr_png(
 ) -> bytes | None:
     """Render a QR code PNG via pure Python, falling back to mac/qr.swift if over capacity."""
     win = IS_WINDOWS if is_windows is None else is_windows
-    out_png.parent.mkdir(parents=True, exist_ok=True)
     try:
+        out_png.parent.mkdir(parents=True, exist_ok=True)
         data = render_qr_png_bytes(url)
         out_png.write_bytes(data)
         set_private_mode(out_png, 0o600)

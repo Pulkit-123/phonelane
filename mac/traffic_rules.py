@@ -191,6 +191,8 @@ def find_matching_custom_host(
 
 def validate_timings(restore_delay_s: Any, reset_time_min: Any) -> tuple[int, int]:
     """Validate restore delay (seconds) and reset time (minutes)."""
+    if isinstance(restore_delay_s, bool) or isinstance(reset_time_min, bool):
+        raise ValueError("Restore delay and reset time must be whole numbers.")
     try:
         delay = int(restore_delay_s)
         reset_min = int(reset_time_min)
@@ -212,6 +214,8 @@ def validate_timings(restore_delay_s: Any, reset_time_min: Any) -> tuple[int, in
 def parse_limit_bytes(mb_val: Any = None, bytes_val: Any = None) -> int:
     """Parse an optional limit in MB or bytes into non-negative integer bytes (0 = no limit)."""
     if bytes_val is not None:
+        if isinstance(bytes_val, bool):
+            raise ValueError("Limit bytes must be a number.")
         try:
             val = int(bytes_val)
         except (ValueError, TypeError) as exc:
@@ -221,13 +225,16 @@ def parse_limit_bytes(mb_val: Any = None, bytes_val: Any = None) -> int:
         return val
     if mb_val is None or str(mb_val).strip() == "":
         return 0
+    if isinstance(mb_val, bool):
+        raise ValueError("Limit (MB) must be a number.")
     try:
         mb = float(mb_val)
     except (ValueError, TypeError) as exc:
         raise ValueError("Limit (MB) must be a number.") from exc
-    if not math.isfinite(mb) or mb < 0:
+    total = mb * 1024 * 1024
+    if not math.isfinite(mb) or mb < 0 or not math.isfinite(total):
         raise ValueError("Limit cannot be negative or non-finite.")
-    return int(mb * 1024 * 1024)
+    return int(total)
 
 
 def local_date_str(ts: float) -> str:

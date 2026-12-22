@@ -3,7 +3,6 @@ package com.pulkit.phonelane;
 import android.app.Activity;
 import android.app.Dialog;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.ViewGroup;
@@ -35,14 +34,14 @@ final class FirstRunDialog {
         ScrollView scroll = new ScrollView(activity);
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
-        int p = dp(activity, 22);
+        int p = dp(activity, 24);
         box.setPadding(p, p, p, p);
-        box.setBackground(ThemePalette.roundedRect(palette.surface, dp(activity, 24)));
+        box.setBackground(ThemePalette.roundedRect(palette.surface, dp(activity, 16)));
 
         TextView title = new TextView(activity);
         title.setText("How PhoneLane works");
         title.setTextSize(20);
-        title.setTypeface(null, Typeface.BOLD);
+        title.setTypeface(ThemePalette.fontWeight(true));
         title.setTextColor(palette.text);
         box.addView(title);
 
@@ -52,7 +51,7 @@ final class FirstRunDialog {
                 "Phone routing uses Android's VPN permission locally on your phone. Traffic goes straight to the destination with no PhoneLane server.");
         addItem(activity, box, palette, "What it reads",
                 "Reads destination hostnames and IP addresses to choose Wi-Fi or mobile data, never your encrypted message or page contents.");
-        addItem(activity, box, palette, "Mobile data & test connections",
+        addItem(activity, box, palette, "Mobile data and test connections",
                 "Fallback routing and Private DNS over cellular use your mobile data plan and may cost money. For fallback apps, PhoneLane may make brief TLS test connections (no app data) to check if Wi-Fi is blocking a site.");
         addItem(activity, box, palette, "Notifications",
                 "Used to keep routing active in the background and alert you if routing stops or hits your monthly limit.");
@@ -78,15 +77,16 @@ final class FirstRunDialog {
         Button close = new Button(activity);
         close.setText("Got it");
         close.setAllCaps(false);
-        close.setTextSize(15);
-        close.setTypeface(null, Typeface.BOLD);
+        close.setTextSize(16);
+        close.setTypeface(ThemePalette.fontWeight(true));
         close.setMinimumHeight(dp(activity, 48));
         close.setStateListAnimator(null);
-        close.setBackground(ThemePalette.roundedRect(palette.primary, dp(activity, 18)));
+        close.setBackground(ThemePalette.focusableRect(
+                palette.primary, 0, palette.text, dp(activity, 12), 0, dp(activity, 3)));
         close.setTextColor(palette.onPrimary);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(activity, 18);
+        lp.topMargin = dp(activity, 16);
         close.setOnClickListener(v -> dialog.dismiss());
         box.addView(close, lp);
     }
@@ -94,17 +94,18 @@ final class FirstRunDialog {
     private static void addButtons(
             Activity activity, LinearLayout box, ThemePalette palette, Dialog dialog, Runnable onAccepted) {
         Button accept = new Button(activity);
-        accept.setText("Allow & continue");
+        accept.setText("Allow and continue");
         accept.setAllCaps(false);
-        accept.setTextSize(15);
-        accept.setTypeface(null, Typeface.BOLD);
+        accept.setTextSize(16);
+        accept.setTypeface(ThemePalette.fontWeight(true));
         accept.setMinimumHeight(dp(activity, 48));
         accept.setStateListAnimator(null);
-        accept.setBackground(ThemePalette.roundedRect(palette.primary, dp(activity, 18)));
+        accept.setBackground(ThemePalette.focusableRect(
+                palette.primary, 0, palette.text, dp(activity, 12), 0, dp(activity, 3)));
         accept.setTextColor(palette.onPrimary);
         LinearLayout.LayoutParams acceptLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        acceptLp.topMargin = dp(activity, 18);
+        acceptLp.topMargin = dp(activity, 16);
         accept.setOnClickListener(v -> {
             VpnState.setFirstRunDecision(activity, true);
             dialog.dismiss();
@@ -118,11 +119,15 @@ final class FirstRunDialog {
         decline.setText("Use laptop sharing only");
         decline.setAllCaps(false);
         decline.setTextSize(14);
+        decline.setTypeface(ThemePalette.fontWeight(false));
         decline.setMinimumHeight(dp(activity, 48));
+        decline.setStateListAnimator(null);
+        decline.setBackground(ThemePalette.focusableRect(
+                palette.surface, 0, palette.accentText, dp(activity, 12), 0, dp(activity, 2)));
         decline.setTextColor(palette.muted);
         LinearLayout.LayoutParams declineLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        declineLp.topMargin = dp(activity, 6);
+        declineLp.topMargin = dp(activity, 8);
         decline.setOnClickListener(v -> {
             VpnState.setFirstRunDecision(activity, false);
             dialog.dismiss();
@@ -134,8 +139,8 @@ final class FirstRunDialog {
             Activity activity, LinearLayout parent, ThemePalette palette, String heading, String body) {
         TextView h = new TextView(activity);
         h.setText(heading);
-        h.setTextSize(13);
-        h.setTypeface(null, Typeface.BOLD);
+        h.setTextSize(14);
+        h.setTypeface(ThemePalette.fontWeight(true));
         h.setTextColor(palette.text);
         LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -144,11 +149,12 @@ final class FirstRunDialog {
 
         TextView b = new TextView(activity);
         b.setText(body);
-        b.setTextSize(12);
+        b.setTextSize(14);
+        b.setTypeface(ThemePalette.fontWeight(false));
         b.setTextColor(palette.muted);
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bLp.topMargin = dp(activity, 2);
+        bLp.topMargin = dp(activity, 4);
         parent.addView(b, bLp);
     }
 

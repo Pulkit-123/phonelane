@@ -47,6 +47,7 @@ public final class CoreTestRunner {
         EarlyRetryTests.runAll();
         Stage2Tests.runAll();
         Stage2LimitTests.runAll();
+        DnsHostnameTests.runAll();
         StressTests.runAll();
         System.out.println("All Java core tests passed.");
     }

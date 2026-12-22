@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /** Persistent per-app VPN settings, monthly usage, limits, and runtime counters. */
 public final class VpnState {
+    public static final String ERR_NO_APPS_SELECTED = "Select at least one app first.";
     private static final String PREFS_NAME = "phonelane_vpn_prefs";
     private static final String KEY_PROVIDER = "vpn_provider";
     private static final String KEY_DNS_APPS = "vpn_dns_apps";
@@ -113,6 +114,7 @@ public final class VpnState {
         ensureLoaded(context);
         if (enabled) {
             dnsApps.add(pkg);
+            clearNoAppsError();
         } else {
             dnsApps.remove(pkg);
         }
@@ -123,6 +125,7 @@ public final class VpnState {
         ensureLoaded(context);
         if (enabled) {
             fallbackApps.add(pkg);
+            clearNoAppsError();
         } else {
             fallbackApps.remove(pkg);
         }
@@ -171,6 +174,12 @@ public final class VpnState {
 
     public static void setLastError(String error) {
         lastError = error == null ? "" : error;
+    }
+
+    private static void clearNoAppsError() {
+        if (ERR_NO_APPS_SELECTED.equals(lastError)) {
+            lastError = "";
+        }
     }
 
     public static String getLastDnsPath() {

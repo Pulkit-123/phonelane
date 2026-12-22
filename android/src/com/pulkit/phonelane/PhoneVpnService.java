@@ -125,7 +125,7 @@ public final class PhoneVpnService extends VpnService {
     private void startPipeline() {
         Set<String> allowed = VpnState.getAllowedApps(this);
         if (allowed.isEmpty()) {
-            VpnState.setLastError("Select at least one app first.");
+            VpnState.setLastError(VpnState.ERR_NO_APPS_SELECTED);
             stopVpn();
             return;
         }
@@ -347,7 +347,7 @@ public final class PhoneVpnService extends VpnService {
             return;
         }
         String body = "DNS: " + VpnState.getLastDnsPath()
-                + " \u00b7 Mobile: " + UiFormat.formatBytes(
+                + ", Mobile: " + UiFormat.formatBytes(
                         VpnState.getTotalDnsCellularBytes(this)
                                 + VpnState.getStats().getTotalCellularBytes());
         if (body.equals(lastNotifBody)) {
@@ -368,7 +368,7 @@ public final class PhoneVpnService extends VpnService {
                 this, STOP_REQ_CODE, stopIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("PhoneLane \u00b7 Phone routing")
+                .setContentTitle("PhoneLane - Phone routing")
                 .setContentText(body)
                 .setSmallIcon(R.drawable.ic_stat_phonelane)
                 .setOngoing(true)

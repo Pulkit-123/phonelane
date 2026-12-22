@@ -4,7 +4,6 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.View;
@@ -25,7 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.List;
 
-/** Builds themed laptop rows and pairing/limit dialogs for MainActivity. */
+/** Builds themed laptop rows and confirmation dialogs for MainActivity. */
 final class LaptopRowHelper {
     interface Listener {
         void onToggleOwner(String laptopId, boolean isOwner);
@@ -63,7 +62,8 @@ final class LaptopRowHelper {
         if (laptops.isEmpty()) {
             TextView empty = new TextView(ctx);
             empty.setText("No laptops paired yet. Scan a laptop's QR code to add it.");
-            empty.setTextSize(13);
+            empty.setTextSize(14);
+            empty.setTypeface(ThemePalette.fontWeight(false));
             empty.setTextColor(palette.muted);
             container.addView(empty);
             return;
@@ -73,7 +73,7 @@ final class LaptopRowHelper {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             if (i > 0) {
-                lp.topMargin = dp(ctx, 10);
+                lp.topMargin = dp(ctx, 12);
             }
             container.addView(row, lp);
         }
@@ -88,34 +88,36 @@ final class LaptopRowHelper {
             Listener listener) {
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(ctx, 14);
+        int pad = dp(ctx, 12);
         card.setPadding(pad, pad, pad, pad);
-        card.setBackground(ThemePalette.roundedRect(palette.surfaceSub, dp(ctx, 16)));
+        card.setBackground(ThemePalette.roundedRect(palette.surfaceSub, dp(ctx, 12)));
 
-        card.addView(buildHeaderLine(ctx, laptop, palette, nowMs));
+        card.addView(buildHeaderLine(ctx, config, laptop, palette, nowMs));
         card.addView(buildDetailLine(ctx, config, laptop, palette));
         card.addView(buildActionsLine(ctx, laptop, palette, listener));
         return card;
     }
 
     private static LinearLayout buildHeaderLine(
-            Context ctx, PairedLaptop laptop, ThemePalette palette, long nowMs) {
+            Context ctx, ProxyConfig config, PairedLaptop laptop, ThemePalette palette, long nowMs) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         boolean connected = laptop.isConnected(nowMs);
+        boolean limitReached = config.isLimitReached(laptop);
+        int dotColor = connected ? palette.dotConnected : (limitReached ? palette.dotError : palette.dotStopped);
         View dot = new View(ctx);
-        int dotSize = dp(ctx, 9);
+        int dotSize = dp(ctx, 12);
         LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dotSize, dotSize);
         dotLp.setMarginEnd(dp(ctx, 8));
-        dot.setBackground(ThemePalette.oval(connected ? palette.dotConnected : palette.dotWaiting));
+        dot.setBackground(ThemePalette.oval(dotColor));
         row.addView(dot, dotLp);
 
         TextView title = new TextView(ctx);
         title.setText(laptop.displayName());
-        title.setTextSize(15);
-        title.setTypeface(null, Typeface.BOLD);
+        title.setTextSize(16);
+        title.setTypeface(ThemePalette.fontWeight(true));
         title.setTextColor(palette.text);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -123,9 +125,13 @@ final class LaptopRowHelper {
 
         TextView status = new TextView(ctx);
         status.setText(connected ? "Connected" : "Not connected");
-        status.setTextSize(12);
-        status.setTextColor(connected ? palette.dotConnected : palette.muted);
-        row.addView(status);
+        status.setTextSize(14);
+        status.setTypeface(ThemePalette.fontWeight(false));
+        status.setTextColor(connected ? palette.dotConnected : (limitReached ? palette.errorText : palette.muted));
+        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        stLp.setMarginStart(dp(ctx, 8));
+        row.addView(status, stLp);
         return row;
     }
 
@@ -134,17 +140,18 @@ final class LaptopRowHelper {
         String addr = laptop.getIp() + (laptop.getPort() > 0 ? ":" + laptop.getPort() : "");
         String usage = "Mobile data today: " + UiFormat.formatBytes(laptop.getBytesToday());
         if (!laptop.isOwner() && config.getFriendLimitMb() > 0) {
-            usage += " / " + config.getFriendLimitMb() + " MB";
+            usage += " of " + config.getFriendLimitMb() + " MB";
         }
         boolean limitReached = config.isLimitReached(laptop);
-        String text = laptop.getName().isEmpty() ? usage : addr + " \u00b7 " + usage;
+        String text = laptop.getName().isEmpty() ? usage : addr + "\n" + usage;
         if (limitReached) {
-            text += "\nDaily limit reached \u2014 new connections refused";
+            text += "\nDaily limit reached. New connections refused.";
         }
         TextView tv = new TextView(ctx);
         tv.setText(text);
-        tv.setTextSize(12);
-        tv.setTextColor(limitReached ? palette.dotStopped : palette.muted);
+        tv.setTextSize(14);
+        tv.setTypeface(ThemePalette.fontWeight(false));
+        tv.setTextColor(limitReached ? palette.errorText : palette.muted);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(ctx, 4);
@@ -164,9 +171,11 @@ final class LaptopRowHelper {
 
         Switch ownerSwitch = new Switch(ctx);
         ownerSwitch.setText(R.string.my_laptop);
-        ownerSwitch.setTextSize(13);
+        ownerSwitch.setTextSize(14);
+        ownerSwitch.setTypeface(ThemePalette.fontWeight(false));
         ownerSwitch.setTextColor(palette.text);
         ownerSwitch.setChecked(laptop.isOwner());
+        ownerSwitch.setMinHeight(dp(ctx, 48));
         tintSwitch(ownerSwitch, palette);
         ownerSwitch.setOnCheckedChangeListener(
                 (btn, checked) -> listener.onToggleOwner(laptop.getId(), checked));
@@ -177,19 +186,29 @@ final class LaptopRowHelper {
         Button removeBtn = new Button(ctx, null, android.R.attr.borderlessButtonStyle);
         removeBtn.setText(R.string.remove_laptop);
         removeBtn.setAllCaps(false);
-        removeBtn.setTextSize(13);
-        removeBtn.setTextColor(palette.dotStopped);
-        removeBtn.setMinHeight(dp(ctx, 36));
+        removeBtn.setTextSize(14);
+        removeBtn.setTypeface(ThemePalette.fontWeight(true));
+        removeBtn.setTextColor(palette.errorText);
+        removeBtn.setBackground(ThemePalette.focusableRect(
+                palette.surfaceSub, palette.errorText, palette.errorText, dp(ctx, 8), dp(ctx, 1), dp(ctx, 2)));
+        removeBtn.setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8));
+        removeBtn.setMinHeight(dp(ctx, 48));
+        removeBtn.setStateListAnimator(null);
         removeBtn.setOnClickListener(v -> listener.onRemoveLaptop(laptop.getId()));
-        row.addView(removeBtn);
+        LinearLayout.LayoutParams rmLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rmLp.setMarginStart(dp(ctx, 8));
+        row.addView(removeBtn, rmLp);
         return row;
     }
 
     static void tintSwitch(Switch sw, ThemePalette palette) {
         int[][] states = {{android.R.attr.state_checked}, {}};
-        int trackOn = (palette.primary & 0x00FFFFFF) | 0x55000000;
-        sw.setThumbTintList(new ColorStateList(states, new int[] {palette.primary, palette.muted}));
-        sw.setTrackTintList(new ColorStateList(states, new int[] {trackOn, palette.surfaceSub}));
+        int trackOn = (palette.accentText & 0x00FFFFFF) | 0x66000000;
+        sw.setThumbTintList(new ColorStateList(
+                states, new int[] {palette.accentText, palette.switchThumbOff}));
+        sw.setTrackTintList(new ColorStateList(
+                states, new int[] {trackOn, palette.switchTrackOff}));
     }
 
     static void showLimitFullDialog(Context ctx, ThemePalette palette) {
@@ -198,16 +217,34 @@ final class LaptopRowHelper {
                 "PhoneLane supports up to " + LaptopStore.MAX_LAPTOPS
                         + " paired laptops at once. Remove one from the list first, then scan again.");
         AlertDialog dialog = new AlertDialog.Builder(ctx).setView(box).create();
-        LinearLayout actions = new LinearLayout(ctx);
-        actions.setGravity(Gravity.END);
-        LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        actLp.topMargin = dp(ctx, 18);
-        actions.setLayoutParams(actLp);
-
-        Button okBtn = buildPrimaryDialogButton(ctx, palette, "OK");
+        LinearLayout actions = buildDialogActions(ctx);
+        Button okBtn = buildFilledDialogButton(ctx, palette, "OK", palette.primary, palette.onPrimary);
         okBtn.setOnClickListener(v -> dialog.dismiss());
         actions.addView(okBtn);
+        box.addView(actions);
+        showTransparentDialog(dialog);
+    }
+
+    static void showQuitConfirmDialog(Context ctx, ThemePalette palette, Runnable onConfirm) {
+        LinearLayout box = buildDialogBox(ctx, palette,
+                "Quit PhoneLane?",
+                "This stops laptop sharing and phone routing until you open PhoneLane again.");
+        AlertDialog dialog = new AlertDialog.Builder(ctx).setView(box).create();
+        LinearLayout actions = buildDialogActions(ctx);
+
+        Button cancelBtn = buildCancelDialogButton(ctx, palette);
+        cancelBtn.setOnClickListener(v -> dialog.dismiss());
+        actions.addView(cancelBtn);
+
+        Button quitBtn = buildFilledDialogButton(ctx, palette, "Quit", palette.stopBg, palette.onStop);
+        LinearLayout.LayoutParams quitLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        quitLp.setMarginStart(dp(ctx, 8));
+        quitBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            onConfirm.run();
+        });
+        actions.addView(quitBtn, quitLp);
         box.addView(actions);
         showTransparentDialog(dialog);
     }
@@ -217,36 +254,67 @@ final class LaptopRowHelper {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(ctx, 24);
-        box.setPadding(pad, pad, pad, dp(ctx, 18));
-        box.setBackground(ThemePalette.roundedRect(palette.surface, dp(ctx, 24)));
+        box.setPadding(pad, pad, pad, dp(ctx, 16));
+        box.setBackground(ThemePalette.roundedRect(palette.surface, dp(ctx, 16)));
 
         TextView title = new TextView(ctx);
         title.setText(titleText);
         title.setTextSize(20);
-        title.setTypeface(null, Typeface.BOLD);
+        title.setTypeface(ThemePalette.fontWeight(true));
         title.setTextColor(palette.text);
         box.addView(title);
 
         TextView msg = new TextView(ctx);
         msg.setText(bodyText);
         msg.setTextSize(14);
+        msg.setTypeface(ThemePalette.fontWeight(false));
         msg.setTextColor(palette.muted);
         LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        msgLp.topMargin = dp(ctx, 10);
+        msgLp.topMargin = dp(ctx, 8);
         box.addView(msg, msgLp);
         return box;
     }
 
-    static Button buildPrimaryDialogButton(Context ctx, ThemePalette palette, String label) {
+    private static LinearLayout buildDialogActions(Context ctx) {
+        LinearLayout actions = new LinearLayout(ctx);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.END);
+        LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        actLp.topMargin = dp(ctx, 16);
+        actions.setLayoutParams(actLp);
+        return actions;
+    }
+
+    private static Button buildCancelDialogButton(Context ctx, ThemePalette palette) {
+        Button cancelBtn = new Button(ctx, null, android.R.attr.borderlessButtonStyle);
+        cancelBtn.setText("Cancel");
+        cancelBtn.setAllCaps(false);
+        cancelBtn.setTextSize(14);
+        cancelBtn.setTypeface(ThemePalette.fontWeight(false));
+        cancelBtn.setTextColor(palette.muted);
+        cancelBtn.setBackground(ThemePalette.focusableRect(
+                palette.surface, 0, palette.accentText, dp(ctx, 12), 0, dp(ctx, 2)));
+        cancelBtn.setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 8));
+        cancelBtn.setMinHeight(dp(ctx, 48));
+        cancelBtn.setStateListAnimator(null);
+        return cancelBtn;
+    }
+
+    static Button buildFilledDialogButton(
+            Context ctx, ThemePalette palette, String label, int bgColor, int fgColor) {
         Button btn = new Button(ctx);
         btn.setText(label);
         btn.setAllCaps(false);
-        btn.setTypeface(null, Typeface.BOLD);
-        btn.setTextColor(palette.onPrimary);
-        btn.setBackground(ThemePalette.roundedRect(palette.primary, dp(ctx, 20)));
+        btn.setTextSize(14);
+        btn.setTypeface(ThemePalette.fontWeight(true));
+        btn.setTextColor(fgColor);
+        btn.setBackground(ThemePalette.focusableRect(
+                bgColor, 0, palette.text, dp(ctx, 12), 0, dp(ctx, 3)));
         btn.setStateListAnimator(null);
-        btn.setPadding(dp(ctx, 20), dp(ctx, 8), dp(ctx, 20), dp(ctx, 8));
+        btn.setMinHeight(dp(ctx, 48));
+        btn.setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 8));
         return btn;
     }
 
@@ -266,26 +334,16 @@ final class LaptopRowHelper {
             Runnable onConfirm) {
         LinearLayout box = buildDialogBox(ctx, palette, titleText, bodyText);
         AlertDialog dialog = new AlertDialog.Builder(ctx).setView(box).create();
+        LinearLayout actions = buildDialogActions(ctx);
 
-        LinearLayout actions = new LinearLayout(ctx);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.END);
-        LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        actLp.topMargin = dp(ctx, 20);
-        actions.setLayoutParams(actLp);
-
-        Button cancelBtn = new Button(ctx, null, android.R.attr.borderlessButtonStyle);
-        cancelBtn.setText("Cancel");
-        cancelBtn.setAllCaps(false);
-        cancelBtn.setTextColor(palette.muted);
+        Button cancelBtn = buildCancelDialogButton(ctx, palette);
         cancelBtn.setOnClickListener(v -> {
             onCancel.run();
             dialog.dismiss();
         });
         actions.addView(cancelBtn);
 
-        Button pairBtn = buildPrimaryDialogButton(ctx, palette, "Pair");
+        Button pairBtn = buildFilledDialogButton(ctx, palette, "Pair", palette.primary, palette.onPrimary);
         LinearLayout.LayoutParams pairLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         pairLp.setMarginStart(dp(ctx, 8));

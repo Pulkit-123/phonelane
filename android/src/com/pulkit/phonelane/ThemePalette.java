@@ -4,7 +4,9 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.view.View;
 import android.view.Window;
@@ -12,21 +14,30 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import com.pulkit.phonelane.core.ThemeMode;
 
-/** Material-You inspired color palette with API 31+ dynamic colors, Sepia, and Light/Dark fallbacks. */
+/** Accessible Light, Sepia, and Dark palettes with uniform accent polarity and focus rings. */
 public final class ThemePalette {
+    private static Typeface weight400;
+    private static Typeface weight600;
+
     public final boolean isDark;
     public final int bg;
     public final int surface;
     public final int surfaceSub;
     public final int text;
     public final int muted;
+    public final int border;
     public final int primary;
     public final int onPrimary;
+    public final int accentText;
     public final int stopBg;
     public final int onStop;
+    public final int errorText;
     public final int dotConnected;
     public final int dotWaiting;
     public final int dotStopped;
+    public final int dotError;
+    public final int switchTrackOff;
+    public final int switchThumbOff;
 
     private ThemePalette(Builder b) {
         this.isDark = b.isDark;
@@ -35,13 +46,19 @@ public final class ThemePalette {
         this.surfaceSub = b.surfaceSub;
         this.text = b.text;
         this.muted = b.muted;
+        this.border = b.border;
         this.primary = b.primary;
         this.onPrimary = b.onPrimary;
+        this.accentText = b.accentText;
         this.stopBg = b.stopBg;
         this.onStop = b.onStop;
+        this.errorText = b.errorText;
         this.dotConnected = b.dotConnected;
         this.dotWaiting = b.dotWaiting;
         this.dotStopped = b.dotStopped;
+        this.dotError = b.dotError;
+        this.switchTrackOff = b.switchTrackOff;
+        this.switchThumbOff = b.switchThumbOff;
     }
 
     private static final class Builder {
@@ -51,13 +68,19 @@ public final class ThemePalette {
         int surfaceSub;
         int text;
         int muted;
+        int border;
         int primary;
         int onPrimary;
+        int accentText;
         int stopBg;
         int onStop;
+        int errorText;
         int dotConnected;
         int dotWaiting;
         int dotStopped;
+        int dotError;
+        int switchTrackOff;
+        int switchThumbOff;
 
         Builder surfaces(boolean dark, int bg, int surface, int surfaceSub) {
             this.isDark = dark;
@@ -67,30 +90,54 @@ public final class ThemePalette {
             return this;
         }
 
-        Builder ink(int text, int muted) {
+        Builder ink(int text, int muted, int border) {
             this.text = text;
             this.muted = muted;
+            this.border = border;
             return this;
         }
 
-        Builder actions(int primary, int onPrimary, int stopBg, int onStop) {
+        Builder actions(int primary, int onPrimary, int accentText,
+                int stopBg, int onStop, int errorText) {
             this.primary = primary;
             this.onPrimary = onPrimary;
+            this.accentText = accentText;
             this.stopBg = stopBg;
             this.onStop = onStop;
+            this.errorText = errorText;
             return this;
         }
 
-        Builder dots(int connected, int waiting, int stopped) {
+        Builder dots(int connected, int waiting, int stopped, int error) {
             this.dotConnected = connected;
             this.dotWaiting = waiting;
             this.dotStopped = stopped;
+            this.dotError = error;
+            return this;
+        }
+
+        Builder switches(int trackOff, int thumbOff) {
+            this.switchTrackOff = trackOff;
+            this.switchThumbOff = thumbOff;
             return this;
         }
 
         ThemePalette build() {
             return new ThemePalette(this);
         }
+    }
+
+    public static Typeface fontWeight(boolean semibold) {
+        if (semibold) {
+            if (weight600 == null) {
+                weight600 = Typeface.create(Typeface.DEFAULT, 600, false);
+            }
+            return weight600;
+        }
+        if (weight400 == null) {
+            weight400 = Typeface.create(Typeface.DEFAULT, 400, false);
+        }
+        return weight400;
     }
 
     public static boolean isSystemDark(Context context) {
@@ -112,6 +159,9 @@ public final class ThemePalette {
 
     private static ThemePalette dynamicPalette(Context ctx, boolean dark) {
         if (dark) {
+            int accentFill = ctx.getColor(android.R.color.system_accent1_600);
+            int accentInk = ctx.getColor(android.R.color.system_accent1_200);
+            int neutralBorder = ctx.getColor(android.R.color.system_neutral2_400);
             return new Builder()
                     .surfaces(true,
                             ctx.getColor(android.R.color.system_neutral1_900),
@@ -119,15 +169,16 @@ public final class ThemePalette {
                             ctx.getColor(android.R.color.system_neutral1_700))
                     .ink(
                             ctx.getColor(android.R.color.system_neutral1_50),
-                            ctx.getColor(android.R.color.system_neutral2_300))
-                    .actions(
-                            ctx.getColor(android.R.color.system_accent1_200),
-                            ctx.getColor(android.R.color.system_accent1_900),
-                            0xFFF2B8B5,
-                            0xFF601410)
-                    .dots(0xFF81C995, 0xFFFDD663, 0xFFF28B82)
+                            ctx.getColor(android.R.color.system_neutral2_200),
+                            neutralBorder)
+                    .actions(accentFill, ctx.getColor(android.R.color.system_neutral1_0), accentInk,
+                            0xFFB3261E, 0xFFFFFFFF, 0xFFF28B82)
+                    .dots(0xFF81C995, 0xFFFDD663, 0xFF9AA0A6, 0xFFF28B82)
+                    .switches(neutralBorder, ctx.getColor(android.R.color.system_neutral1_50))
                     .build();
         }
+        int accentFill = ctx.getColor(android.R.color.system_accent1_600);
+        int neutralBorder = ctx.getColor(android.R.color.system_neutral2_500);
         return new Builder()
                 .surfaces(false,
                         ctx.getColor(android.R.color.system_neutral1_50),
@@ -135,40 +186,45 @@ public final class ThemePalette {
                         ctx.getColor(android.R.color.system_neutral1_100))
                 .ink(
                         ctx.getColor(android.R.color.system_neutral1_900),
-                        ctx.getColor(android.R.color.system_neutral2_600))
-                .actions(
-                        ctx.getColor(android.R.color.system_accent1_600),
-                        ctx.getColor(android.R.color.system_neutral1_0),
-                        0xFFB3261E,
-                        0xFFFFFFFF)
-                .dots(0xFF188038, 0xFFE37400, 0xFFB3261E)
+                        ctx.getColor(android.R.color.system_neutral2_600),
+                        neutralBorder)
+                .actions(accentFill, ctx.getColor(android.R.color.system_neutral1_0), accentFill,
+                        0xFFB3261E, 0xFFFFFFFF, 0xFFB3261E)
+                .dots(0xFF188038, 0xFFB06000, 0xFF6C727A, 0xFFB3261E)
+                .switches(neutralBorder, 0xFFFFFFFF)
                 .build();
     }
 
     private static ThemePalette fallbackLight() {
         return new Builder()
                 .surfaces(false, 0xFFF5F6FA, 0xFFFFFFFF, 0xFFECEEF4)
-                .ink(0xFF1A1C1E, 0xFF5E636B)
-                .actions(0xFF1557B0, 0xFFFFFFFF, 0xFFB3261E, 0xFFFFFFFF)
-                .dots(0xFF188038, 0xFFE37400, 0xFFB3261E)
+                .ink(0xFF1A1C1E, 0xFF525760, 0xFF727780)
+                .actions(0xFF1557B0, 0xFFFFFFFF, 0xFF1557B0,
+                        0xFFB3261E, 0xFFFFFFFF, 0xFFB3261E)
+                .dots(0xFF188038, 0xFFB06000, 0xFF6C727A, 0xFFB3261E)
+                .switches(0xFF767B84, 0xFFFFFFFF)
                 .build();
     }
 
     private static ThemePalette fallbackDark() {
         return new Builder()
                 .surfaces(true, 0xFF111318, 0xFF1D2026, 0xFF282C34)
-                .ink(0xFFE3E5EA, 0xFF9EA4B0)
-                .actions(0xFFA8C7FA, 0xFF062E6F, 0xFFF2B8B5, 0xFF601410)
-                .dots(0xFF81C995, 0xFFFDD663, 0xFFF28B82)
+                .ink(0xFFE8EAF0, 0xFFA8AEBA, 0xFF78808F)
+                .actions(0xFF1E5FC2, 0xFFFFFFFF, 0xFF8AB4F8,
+                        0xFFB3261E, 0xFFFFFFFF, 0xFFF28B82)
+                .dots(0xFF81C995, 0xFFFDD663, 0xFF9AA0A6, 0xFFF28B82)
+                .switches(0xFF78808F, 0xFFE8EAF0)
                 .build();
     }
 
     private static ThemePalette sepia() {
         return new Builder()
                 .surfaces(false, 0xFFF4ECD8, 0xFFFBF6EA, 0xFFEFE5CE)
-                .ink(0xFF3B2F1E, 0xFF6E5D46)
-                .actions(0xFF7B4E24, 0xFFFDF8EE, 0xFFA5281B, 0xFFFDF8EE)
-                .dots(0xFF2E6F40, 0xFFB06000, 0xFFA5281B)
+                .ink(0xFF3B2F1E, 0xFF5F4F39, 0xFF7D6B53)
+                .actions(0xFF7B4E24, 0xFFFDF8EE, 0xFF7B4E24,
+                        0xFFA5281B, 0xFFFDF8EE, 0xFFA5281B)
+                .dots(0xFF2E6F40, 0xFF9A5500, 0xFF7D6B53, 0xFFA5281B)
+                .switches(0xFF7D6B53, 0xFFFDF8EE)
                 .build();
     }
 
@@ -178,6 +234,32 @@ public final class ThemePalette {
         d.setColor(fillColor);
         d.setCornerRadius(radiusPx);
         return d;
+    }
+
+    public static GradientDrawable strokedRect(
+            int fillColor, int strokeColor, float radiusPx, int strokeWidthPx) {
+        GradientDrawable d = roundedRect(fillColor, radiusPx);
+        d.setStroke(strokeWidthPx, strokeColor);
+        return d;
+    }
+
+    public static StateListDrawable focusableRect(
+            int fillColor,
+            int borderColor,
+            int focusColor,
+            float radiusPx,
+            int borderWidthPx,
+            int focusWidthPx) {
+        StateListDrawable sld = new StateListDrawable();
+        sld.addState(
+                new int[] {android.R.attr.state_focused},
+                strokedRect(fillColor, focusColor, radiusPx, focusWidthPx));
+        sld.addState(
+                new int[] {},
+                borderWidthPx > 0
+                        ? strokedRect(fillColor, borderColor, radiusPx, borderWidthPx)
+                        : roundedRect(fillColor, radiusPx));
+        return sld;
     }
 
     public static GradientDrawable oval(int fillColor) {

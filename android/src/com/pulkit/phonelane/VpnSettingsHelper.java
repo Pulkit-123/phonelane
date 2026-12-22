@@ -19,6 +19,8 @@ final class VpnSettingsHelper {
     private Button saveLimitBtn;
     private TextView limitHintText;
     private Button privacyInfoBtn;
+    private ThemePalette palette;
+    private boolean limitErrorShown;
 
     VpnSettingsHelper(Activity activity) {
         this.activity = activity;
@@ -42,28 +44,39 @@ final class VpnSettingsHelper {
     }
 
     void applyTheme(ThemePalette p) {
-        cardVpnSettings.setBackground(ThemePalette.roundedRect(p.surface, dp(24)));
+        this.palette = p;
+        cardVpnSettings.setBackground(ThemePalette.roundedRect(p.surface, dp(16)));
         sectionLabel.setTextColor(p.text);
         monthlyUsageText.setTextColor(p.text);
         limitLabel.setTextColor(p.muted);
         limitInput.setTextColor(p.text);
-        limitInput.setHintTextColor(p.muted);
-        limitInput.setBackground(ThemePalette.roundedRect(p.surfaceSub, dp(10)));
-        saveLimitBtn.setTextColor(p.primary);
-        limitHintText.setTextColor(p.muted);
-        privacyInfoBtn.setTextColor(p.primary);
+        limitInput.setBackground(ThemePalette.focusableRect(
+                p.surfaceSub, p.border, p.accentText, dp(8), dp(1), dp(2)));
+        saveLimitBtn.setBackground(ThemePalette.focusableRect(
+                p.surface, p.border, p.accentText, dp(12), dp(1), dp(2)));
+        saveLimitBtn.setTextColor(p.accentText);
+        limitHintText.setTextColor(limitErrorShown ? p.errorText : p.muted);
+        privacyInfoBtn.setBackground(ThemePalette.focusableRect(
+                p.surface, 0, p.accentText, dp(8), 0, dp(2)));
+        privacyInfoBtn.setTextColor(p.accentText);
     }
 
     void refresh() {
         long mobile = VpnState.getTotalMonthlyMobileBytes(activity);
         long wifi = VpnState.getTotalMonthlyWifiBytes(activity);
         monthlyUsageText.setText("This month: Mobile " + UiFormat.formatBytes(mobile)
-                + " \u00b7 Wi-Fi " + UiFormat.formatBytes(wifi));
+                + ", Wi-Fi " + UiFormat.formatBytes(wifi));
+        if (limitErrorShown) {
+            return;
+        }
+        if (palette != null) {
+            limitHintText.setTextColor(palette.muted);
+        }
         long limit = VpnState.getMonthlyLimitMb(activity);
         if (limit <= 0L) {
-            limitHintText.setText("Monthly mobile limit is off (0 or empty = no limit).");
+            limitHintText.setText(R.string.no_limit);
         } else if (VpnState.isMonthlyLimitReached(activity)) {
-            limitHintText.setText("Limit of " + limit + " MB reached: mobile data paused until next month.");
+            limitHintText.setText("Limit of " + limit + " MB reached. Mobile data pauses until next month.");
         } else {
             limitHintText.setText("Mobile data pauses at " + limit + " MB this month.");
         }
@@ -76,10 +89,15 @@ final class VpnSettingsHelper {
             try {
                 parsed = Math.max(0L, Long.parseLong(raw));
             } catch (NumberFormatException e) {
+                limitErrorShown = true;
                 limitHintText.setText("Enter a whole number of MB, or leave empty for no limit.");
+                if (palette != null) {
+                    limitHintText.setTextColor(palette.errorText);
+                }
                 return;
             }
         }
+        limitErrorShown = false;
         VpnState.setMonthlyLimitMb(activity, parsed);
         limitInput.setText(parsed > 0L ? String.valueOf(parsed) : "");
         refresh();

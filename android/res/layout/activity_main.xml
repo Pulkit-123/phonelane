@@ -5,6 +5,11 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
+    <View
+        android:id="@+id/status_bar_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="0dp" />
+
     <FrameLayout
         android:id="@+id/tab_content_frame"
         android:layout_width="match_parent"
@@ -23,15 +28,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="20dp">
+                android:padding="16dp">
 
                 <TextView
                     android:id="@+id/app_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/app_name"
-                    android:textSize="28sp"
-                    android:textStyle="bold" />
+                    android:textFontWeight="600"
+                    android:textSize="28sp" />
 
                 <LinearLayout
                     android:id="@+id/card_status"
@@ -39,7 +44,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -54,31 +59,33 @@
 
                         <TextView
                             android:id="@+id/state_text"
-                            android:layout_width="wrap_content"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
-                            android:textSize="22sp"
-                            android:textStyle="bold" />
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:textFontWeight="600"
+                            android:textSize="20sp" />
                     </LinearLayout>
 
                     <TextView
                         android:id="@+id/state_detail_text"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
+                        android:textFontWeight="400"
                         android:textSize="14sp" />
 
                     <Button
                         android:id="@+id/toggle_service_btn"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="18dp"
-                        android:minHeight="52dp"
+                        android:layout_marginTop="16dp"
+                        android:minHeight="48dp"
                         android:stateListAnimator="@null"
                         android:text="@string/start_service"
                         android:textAllCaps="false"
-                        android:textSize="17sp"
-                        android:textStyle="bold" />
+                        android:textFontWeight="600"
+                        android:textSize="16sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -87,80 +94,104 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <TextView
-                        android:id="@+id/mobile_data_header"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/mobile_data_title"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
+                    android:padding="16dp">
 
                     <TextView
                         android:id="@+id/data_used_label"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
                         android:text="@string/data_used_label"
-                        android:textSize="13sp" />
+                        android:textFontWeight="400"
+                        android:textSize="14sp" />
 
                     <TextView
                         android:id="@+id/bytes_text"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:textSize="24sp"
-                        android:textStyle="bold" />
+                        android:layout_marginTop="4dp"
+                        android:textFontWeight="600"
+                        android:textSize="20sp" />
 
                     <Switch
                         android:id="@+id/routing_switch"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:minHeight="48dp"
                         android:text="@string/switch_label"
-                        android:textSize="15sp" />
+                        android:textFontWeight="400"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/routing_switch_subtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/switch_subtitle"
+                        android:textFontWeight="400"
+                        android:textSize="14sp" />
 
                     <LinearLayout
                         android:id="@+id/friend_limit_row"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical">
 
                         <TextView
                             android:id="@+id/friend_limit_label"
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:labelFor="@id/friend_limit_input"
                             android:text="@string/friend_limit_label"
-                            android:textSize="13sp" />
-
-                        <EditText
-                            android:id="@+id/friend_limit_input"
-                            android:layout_width="76dp"
-                            android:layout_height="wrap_content"
-                            android:gravity="end"
-                            android:inputType="number"
-                            android:maxLength="6"
-                            android:minHeight="48dp"
-                            android:paddingStart="8dp"
-                            android:paddingEnd="8dp"
+                            android:textFontWeight="400"
                             android:textSize="14sp" />
 
-                        <Button
-                            android:id="@+id/save_limit_btn"
-                            style="?android:attr/borderlessButtonStyle"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:minHeight="48dp"
-                            android:text="@string/save_limit"
-                            android:textAllCaps="false"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <EditText
+                                android:id="@+id/friend_limit_input"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:gravity="start|center_vertical"
+                                android:inputType="number"
+                                android:maxLength="6"
+                                android:minHeight="48dp"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textFontWeight="400"
+                                android:textSize="14sp" />
+
+                            <Button
+                                android:id="@+id/save_limit_btn"
+                                style="?android:attr/borderlessButtonStyle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:minHeight="48dp"
+                                android:paddingStart="16dp"
+                                android:paddingEnd="16dp"
+                                android:stateListAnimator="@null"
+                                android:text="@string/save_limit"
+                                android:textAllCaps="false"
+                                android:textFontWeight="600"
+                                android:textSize="14sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/friend_limit_hint_text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/no_limit"
+                            android:textFontWeight="400"
+                            android:textSize="14sp" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -170,28 +201,29 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
                     <TextView
                         android:id="@+id/laptops_header"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
+                        android:textFontWeight="600"
+                        android:textSize="16sp" />
 
                     <LinearLayout
                         android:id="@+id/laptops_list_container"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:orientation="vertical" />
 
                     <TextView
                         android:id="@+id/pair_status_text"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:textSize="13sp" />
+                        android:layout_marginTop="8dp"
+                        android:textFontWeight="400"
+                        android:textSize="14sp" />
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>
@@ -201,7 +233,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="vertical"
-            android:padding="20dp"
+            android:padding="16dp"
             android:visibility="gone">
 
             <TextView
@@ -209,14 +241,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/tab_apps"
-                android:textSize="28sp"
-                android:textStyle="bold" />
+                android:textFontWeight="600"
+                android:textSize="28sp" />
 
             <LinearLayout
                 android:id="@+id/vpn_card_status"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="16dp"
                 android:orientation="vertical"
                 android:padding="16dp">
 
@@ -228,8 +260,8 @@
 
                     <View
                         android:id="@+id/vpn_status_dot"
-                        android:layout_width="10dp"
-                        android:layout_height="10dp" />
+                        android:layout_width="12dp"
+                        android:layout_height="12dp" />
 
                     <TextView
                         android:id="@+id/vpn_state_text"
@@ -237,37 +269,38 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:layout_weight="1"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
-
-                    <Button
-                        android:id="@+id/vpn_toggle_btn"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:paddingStart="18dp"
-                        android:paddingEnd="18dp"
-                        android:stateListAnimator="@null"
-                        android:text="@string/start_service"
-                        android:textAllCaps="false"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:textFontWeight="600"
+                        android:textSize="20sp" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/vpn_detail_text"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:textSize="12sp" />
+                    android:layout_marginTop="8dp"
+                    android:textFontWeight="400"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/vpn_toggle_btn"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:minHeight="48dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/start_service"
+                    android:textAllCaps="false"
+                    android:textFontWeight="600"
+                    android:textSize="16sp" />
             </LinearLayout>
 
             <TextView
                 android:id="@+id/apps_summary_text"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:textSize="13sp" />
+                android:layout_marginTop="16dp"
+                android:textFontWeight="400"
+                android:textSize="14sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -286,7 +319,7 @@
                     android:stateListAnimator="@null"
                     android:text="@string/filter_all"
                     android:textAllCaps="false"
-                    android:textSize="13sp" />
+                    android:textSize="14sp" />
 
                 <Button
                     android:id="@+id/filter_on_btn"
@@ -298,20 +331,30 @@
                     android:paddingEnd="16dp"
                     android:stateListAnimator="@null"
                     android:textAllCaps="false"
-                    android:textSize="13sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/vpn_app_search_label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:labelFor="@id/vpn_app_search"
+                android:text="@string/search_apps_label"
+                android:textFontWeight="400"
+                android:textSize="14sp" />
 
             <EditText
                 android:id="@+id/vpn_app_search"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:hint="@string/search_apps_hint"
+                android:layout_marginTop="4dp"
                 android:inputType="text"
                 android:minHeight="48dp"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:singleLine="true"
+                android:textFontWeight="400"
                 android:textSize="14sp" />
 
             <ListView
@@ -330,6 +373,7 @@
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:gravity="center"
+                android:textFontWeight="400"
                 android:textSize="14sp"
                 android:visibility="gone" />
         </LinearLayout>
@@ -347,15 +391,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="20dp">
+                android:padding="16dp">
 
                 <TextView
                     android:id="@+id/settings_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/tab_settings"
-                    android:textSize="28sp"
-                    android:textStyle="bold" />
+                    android:textFontWeight="600"
+                    android:textSize="28sp" />
 
                 <LinearLayout
                     android:id="@+id/card_provider"
@@ -363,20 +407,21 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
                     <TextView
                         android:id="@+id/vpn_provider_label"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:labelFor="@id/vpn_provider_input"
                         android:text="@string/private_dns_provider_label"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:textFontWeight="600"
+                        android:textSize="16sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -391,27 +436,31 @@
                             android:paddingStart="12dp"
                             android:paddingEnd="12dp"
                             android:singleLine="true"
+                            android:textFontWeight="400"
                             android:textSize="14sp" />
 
                         <Button
                             android:id="@+id/vpn_save_provider_btn"
-                            style="?android:attr/borderlessButtonStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
                             android:minHeight="48dp"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:stateListAnimator="@null"
                             android:text="@string/save_limit"
                             android:textAllCaps="false"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                            android:textFontWeight="600"
+                            android:textSize="14sp" />
                     </LinearLayout>
 
                     <TextView
                         android:id="@+id/vpn_provider_hint_text"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:textSize="12sp" />
+                        android:layout_marginTop="8dp"
+                        android:textFontWeight="400"
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -420,49 +469,53 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
                     <TextView
                         android:id="@+id/vpn_settings_label"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/vpn_settings_title"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:textFontWeight="600"
+                        android:textSize="16sp" />
 
                     <TextView
                         android:id="@+id/vpn_monthly_usage_text"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:textSize="13sp" />
+                        android:textFontWeight="400"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/vpn_monthly_limit_label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:labelFor="@id/vpn_monthly_limit_input"
+                        android:text="@string/vpn_monthly_limit_label"
+                        android:textFontWeight="400"
+                        android:textSize="14sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <TextView
-                            android:id="@+id/vpn_monthly_limit_label"
+                        <EditText
+                            android:id="@+id/vpn_monthly_limit_input"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/vpn_monthly_limit_label"
-                            android:textSize="13sp" />
-
-                        <EditText
-                            android:id="@+id/vpn_monthly_limit_input"
-                            android:layout_width="84dp"
-                            android:layout_height="wrap_content"
-                            android:gravity="end"
-                            android:hint="@string/vpn_monthly_limit_hint"
+                            android:gravity="start|center_vertical"
                             android:inputType="number"
                             android:maxLength="7"
                             android:minHeight="48dp"
-                            android:paddingStart="8dp"
-                            android:paddingEnd="8dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:textFontWeight="400"
                             android:textSize="14sp" />
 
                         <Button
@@ -470,12 +523,15 @@
                             style="?android:attr/borderlessButtonStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
+                            android:layout_marginStart="8dp"
                             android:minHeight="48dp"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:stateListAnimator="@null"
                             android:text="@string/save_limit"
                             android:textAllCaps="false"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
+                            android:textFontWeight="600"
+                            android:textSize="14sp" />
                     </LinearLayout>
 
                     <TextView
@@ -483,21 +539,24 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:textSize="12sp" />
+                        android:text="@string/no_limit"
+                        android:textFontWeight="400"
+                        android:textSize="14sp" />
 
                     <Button
                         android:id="@+id/vpn_privacy_info_btn"
                         style="?android:attr/borderlessButtonStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:minHeight="48dp"
                         android:paddingStart="0dp"
                         android:paddingEnd="12dp"
+                        android:stateListAnimator="@null"
                         android:text="@string/vpn_privacy_info"
                         android:textAllCaps="false"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:textFontWeight="600"
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -506,67 +565,81 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
                     <TextView
                         android:id="@+id/theme_label"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/theme_label"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:textFontWeight="600"
+                        android:textSize="16sp" />
 
                     <LinearLayout
                         android:id="@+id/theme_picker_row"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="horizontal"
-                        android:padding="4dp">
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical">
 
-                        <Button
-                            android:id="@+id/theme_system"
-                            android:layout_width="0dp"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:stateListAnimator="@null"
-                            android:text="@string/theme_system"
-                            android:textAllCaps="false"
-                            android:textSize="13sp" />
+                            android:orientation="horizontal">
 
-                        <Button
-                            android:id="@+id/theme_light"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:stateListAnimator="@null"
-                            android:text="@string/theme_light"
-                            android:textAllCaps="false"
-                            android:textSize="13sp" />
+                            <Button
+                                android:id="@+id/theme_system"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:stateListAnimator="@null"
+                                android:text="@string/theme_system"
+                                android:textAllCaps="false"
+                                android:textSize="14sp" />
 
-                        <Button
-                            android:id="@+id/theme_sepia"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:stateListAnimator="@null"
-                            android:text="@string/theme_sepia"
-                            android:textAllCaps="false"
-                            android:textSize="13sp" />
+                            <Button
+                                android:id="@+id/theme_light"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:stateListAnimator="@null"
+                                android:text="@string/theme_light"
+                                android:textAllCaps="false"
+                                android:textSize="14sp" />
+                        </LinearLayout>
 
-                        <Button
-                            android:id="@+id/theme_dark"
-                            android:layout_width="0dp"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:stateListAnimator="@null"
-                            android:text="@string/theme_dark"
-                            android:textAllCaps="false"
-                            android:textSize="13sp" />
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/theme_sepia"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:stateListAnimator="@null"
+                                android:text="@string/theme_sepia"
+                                android:textAllCaps="false"
+                                android:textSize="14sp" />
+
+                            <Button
+                                android:id="@+id/theme_dark"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:stateListAnimator="@null"
+                                android:text="@string/theme_dark"
+                                android:textAllCaps="false"
+                                android:textSize="14sp" />
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 
@@ -576,50 +649,51 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
-                    <LinearLayout
+                    <TextView
+                        android:id="@+id/version_text"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:textFontWeight="400"
+                        android:textSize="14sp" />
 
-                        <TextView
-                            android:id="@+id/version_text"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:textSize="14sp" />
-
-                        <Button
-                            android:id="@+id/check_update_btn"
-                            style="?android:attr/borderlessButtonStyle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minHeight="48dp"
-                            android:text="@string/check_updates"
-                            android:textAllCaps="false"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
+                    <Button
+                        android:id="@+id/check_update_btn"
+                        style="?android:attr/borderlessButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="48dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:stateListAnimator="@null"
+                        android:text="@string/check_updates"
+                        android:textAllCaps="false"
+                        android:textFontWeight="600"
+                        android:textSize="14sp" />
 
                     <TextView
                         android:id="@+id/update_status_text"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:textSize="12sp" />
+                        android:layout_marginTop="8dp"
+                        android:textFontWeight="400"
+                        android:textSize="14sp" />
 
                     <Button
                         android:id="@+id/quit_btn"
                         style="?android:attr/borderlessButtonStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="12dp"
                         android:minHeight="48dp"
-                        android:paddingStart="0dp"
-                        android:paddingEnd="12dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:stateListAnimator="@null"
                         android:text="@string/quit_app"
                         android:textAllCaps="false"
+                        android:textFontWeight="600"
                         android:textSize="14sp" />
                 </LinearLayout>
             </LinearLayout>
@@ -642,8 +716,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp">
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp">
 
             <LinearLayout
                 android:id="@+id/nav_laptop"
@@ -655,7 +729,9 @@
                 android:gravity="center"
                 android:minHeight="48dp"
                 android:orientation="vertical"
+                android:paddingStart="4dp"
                 android:paddingTop="4dp"
+                android:paddingEnd="4dp"
                 android:paddingBottom="4dp">
 
                 <ImageView
@@ -669,9 +745,9 @@
                     android:id="@+id/nav_laptop_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="4dp"
                     android:text="@string/tab_laptop"
-                    android:textSize="12sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -684,7 +760,9 @@
                 android:gravity="center"
                 android:minHeight="48dp"
                 android:orientation="vertical"
+                android:paddingStart="4dp"
                 android:paddingTop="4dp"
+                android:paddingEnd="4dp"
                 android:paddingBottom="4dp">
 
                 <ImageView
@@ -698,9 +776,9 @@
                     android:id="@+id/nav_apps_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="4dp"
                     android:text="@string/tab_apps"
-                    android:textSize="12sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -713,7 +791,9 @@
                 android:gravity="center"
                 android:minHeight="48dp"
                 android:orientation="vertical"
+                android:paddingStart="4dp"
                 android:paddingTop="4dp"
+                android:paddingEnd="4dp"
                 android:paddingBottom="4dp">
 
                 <ImageView
@@ -727,9 +807,9 @@
                     android:id="@+id/nav_settings_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="4dp"
                     android:text="@string/tab_settings"
-                    android:textSize="12sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

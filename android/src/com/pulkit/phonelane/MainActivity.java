@@ -5,7 +5,6 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
-import android.graphics.Typeface;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,7 +17,9 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import com.pulkit.phonelane.core.DnsHostname;
 import com.pulkit.phonelane.core.ThemeMode;
+import com.pulkit.phonelane.core.VpnLifecyclePolicy;
 
 /** Single-screen 3-tab control activity and deep-link pairing handler for PhoneLane. */
 public final class MainActivity extends Activity implements AppsTabHelper.Host, LaptopsTabHelper.Host {
@@ -29,8 +30,11 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     private static final String STATE_TAB = "selected_tab";
     private static final int REQ_POST_NOTIFICATIONS = 42;
     private static final int REQ_VPN_CONSENT = 77;
+    private static final String INVALID_DNS_MSG =
+            "Enter a valid hostname (for example, dns.google) with no spaces, http://, or port.";
 
     private LinearLayout rootContainer;
+    private View statusBarScrim;
     private ScrollView tabLaptop;
     private LinearLayout laptopContentContainer;
     private LinearLayout tabApps;
@@ -38,6 +42,9 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     private LinearLayout settingsContentContainer;
     private LinearLayout bottomBar;
     private View bottomBarDivider;
+    private View navLaptop;
+    private View navApps;
+    private View navSettings;
     private ImageView navLaptopIcon;
     private TextView navLaptopLabel;
     private ImageView navAppsIcon;
@@ -46,7 +53,6 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     private TextView navSettingsLabel;
 
     private TextView appTitle;
-
     private TextView settingsTitle;
     private LinearLayout cardProvider;
     private LinearLayout cardAppearance;
@@ -56,7 +62,6 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     private Button saveProviderBtn;
     private TextView providerHintText;
     private TextView themeLabel;
-    private LinearLayout themePickerRow;
     private Button[] themeButtons;
     private TextView versionText;
     private Button checkUpdateBtn;
@@ -69,6 +74,7 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     private ThemePalette palette;
     private String selectedTab = TAB_LAPTOP;
     private boolean pendingStartVpnAfterNotif;
+    private boolean providerErrorShown;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable refreshTask = new Runnable() {
@@ -116,6 +122,7 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
 
     private void bindViews() {
         rootContainer = findViewById(R.id.root_container);
+        statusBarScrim = findViewById(R.id.status_bar_scrim);
         tabLaptop = findViewById(R.id.tab_laptop);
         laptopContentContainer = findViewById(R.id.laptop_content_container);
         tabApps = findViewById(R.id.tab_apps);
@@ -123,15 +130,16 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         settingsContentContainer = findViewById(R.id.settings_content_container);
         bottomBar = findViewById(R.id.bottom_bar);
         bottomBarDivider = findViewById(R.id.bottom_bar_divider);
+        navLaptop = findViewById(R.id.nav_laptop);
+        navApps = findViewById(R.id.nav_apps);
+        navSettings = findViewById(R.id.nav_settings);
         navLaptopIcon = findViewById(R.id.nav_laptop_icon);
         navLaptopLabel = findViewById(R.id.nav_laptop_label);
         navAppsIcon = findViewById(R.id.nav_apps_icon);
         navAppsLabel = findViewById(R.id.nav_apps_label);
         navSettingsIcon = findViewById(R.id.nav_settings_icon);
         navSettingsLabel = findViewById(R.id.nav_settings_label);
-
         appTitle = findViewById(R.id.app_title);
-
         settingsTitle = findViewById(R.id.settings_title);
         cardProvider = findViewById(R.id.card_provider);
         cardAppearance = findViewById(R.id.card_appearance);
@@ -141,7 +149,6 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         saveProviderBtn = findViewById(R.id.vpn_save_provider_btn);
         providerHintText = findViewById(R.id.vpn_provider_hint_text);
         themeLabel = findViewById(R.id.theme_label);
-        themePickerRow = findViewById(R.id.theme_picker_row);
         themeButtons = new Button[] {
             findViewById(R.id.theme_system),
             findViewById(R.id.theme_light),
@@ -155,14 +162,11 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     }
 
     private void setupListeners() {
-        findViewById(R.id.nav_laptop).setOnClickListener(v -> selectTab(TAB_LAPTOP));
-        findViewById(R.id.nav_apps).setOnClickListener(v -> selectTab(TAB_APPS));
-        findViewById(R.id.nav_settings).setOnClickListener(v -> selectTab(TAB_SETTINGS));
-
+        navLaptop.setOnClickListener(v -> selectTab(TAB_LAPTOP));
+        navApps.setOnClickListener(v -> selectTab(TAB_APPS));
+        navSettings.setOnClickListener(v -> selectTab(TAB_SETTINGS));
         providerInput.setText(VpnState.getProviderHost(this));
-        updateProviderHint(VpnState.getProviderHost(this));
         saveProviderBtn.setOnClickListener(v -> onSaveProvider());
-
         versionText.setText("Version " + UpdateHelper.installedVersionName(this));
         checkUpdateBtn.setOnClickListener(v -> UpdateHelper.checkForUpdates(this, updateStatusText, checkUpdateBtn));
         quitBtn.setOnClickListener(v -> onQuitApp());
@@ -190,21 +194,18 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
             appsTab.refreshListAndCounts();
         } else if (TAB_SETTINGS.equals(selectedTab)) {
             vpnSettings.refresh();
+            if (!providerErrorShown) {
+                updateProviderHint(VpnState.getProviderHost(this));
+            }
         }
     }
 
     private static String normalizeTab(String tab) {
-        if (TAB_APPS.equals(tab) || TAB_SETTINGS.equals(tab)) {
-            return tab;
-        }
-        return TAB_LAPTOP;
+        return (TAB_APPS.equals(tab) || TAB_SETTINGS.equals(tab)) ? tab : TAB_LAPTOP;
     }
 
     private void applyTabFromIntent(Intent intent) {
-        if (intent == null) {
-            return;
-        }
-        String tab = intent.getStringExtra(EXTRA_TAB);
+        String tab = intent != null ? intent.getStringExtra(EXTRA_TAB) : null;
         if (tab != null) {
             selectedTab = normalizeTab(tab);
         }
@@ -221,7 +222,25 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     }
 
     private void onSaveProvider() {
-        String host = providerInput.getText().toString().trim();
+        String raw = providerInput.getText() != null ? providerInput.getText().toString().trim() : "";
+        if (raw.isEmpty()) {
+            providerErrorShown = false;
+            VpnState.setProviderHost(this, "");
+            providerInput.setText("");
+            updateProviderHint("");
+            appsTab.refreshListAndCounts();
+            return;
+        }
+        if (!DnsHostname.isValid(raw)) {
+            providerErrorShown = true;
+            providerHintText.setText(INVALID_DNS_MSG);
+            if (palette != null) {
+                providerHintText.setTextColor(palette.errorText);
+            }
+            return;
+        }
+        providerErrorShown = false;
+        String host = DnsHostname.normalize(raw);
         VpnState.setProviderHost(this, host);
         providerInput.setText(host);
         updateProviderHint(host);
@@ -229,23 +248,46 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     }
 
     private void updateProviderHint(String host) {
-        providerHintText.setText(host.isEmpty()
-                ? "Set a DNS-over-TLS hostname (e.g. dns.google) to enable Private DNS."
-                : "Using DNS-over-TLS on " + host + ":853");
+        if (host.isEmpty()) {
+            providerHintText.setText("Private DNS is off. Enter a hostname such as dns.google to turn it on.");
+            if (palette != null) {
+                providerHintText.setTextColor(palette.muted);
+            }
+        } else if (!DnsHostname.isValid(host)) {
+            providerHintText.setText(INVALID_DNS_MSG);
+            if (palette != null) {
+                providerHintText.setTextColor(palette.errorText);
+            }
+        } else if (VpnState.isRunning()) {
+            providerHintText.setText("Using " + host + " on port 853.");
+            if (palette != null) {
+                providerHintText.setTextColor(palette.muted);
+            }
+        } else {
+            providerHintText.setText("Saved " + host + " (port 853). Not tested until phone routing starts.");
+            if (palette != null) {
+                providerHintText.setTextColor(palette.muted);
+            }
+        }
     }
 
     @Override
     public void onToggleVpn() {
-        if (VpnState.isRunning()) {
+        VpnLifecyclePolicy.StartAction action = VpnLifecyclePolicy.decideOnStart(
+                VpnState.isRunning(),
+                !VpnState.getAllowedApps(this).isEmpty(),
+                VpnState.isFirstRunAccepted(this));
+        if (action == VpnLifecyclePolicy.StartAction.STOP) {
             startService(new Intent(this, PhoneVpnService.class).setAction(PhoneVpnService.ACTION_STOP));
             uiHandler.postDelayed(() -> appsTab.refreshStatus(), 200);
-            return;
-        }
-        if (!VpnState.isFirstRunAccepted(this)) {
+        } else if (action == VpnLifecyclePolicy.StartAction.SHOW_NO_APPS_ERROR) {
+            VpnState.setLastError(VpnState.ERR_NO_APPS_SELECTED);
+            appsTab.refreshStatus();
+        } else if (action == VpnLifecyclePolicy.StartAction.SHOW_EXPLANATION) {
             showFirstRunExplanation(true);
-            return;
+        } else {
+            startVpnWithConsent();
         }
-        startVpnWithConsent();
     }
 
     private void startVpnWithConsent() {
@@ -308,12 +350,14 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     }
 
     private void applyWindowInsets() {
-        final int base = dp(20);
+        final int base = dp(16);
         rootContainer.setOnApplyWindowInsetsListener((v, insets) -> {
             int[] sys = ThemePalette.systemInsets(insets);
-            laptopContentContainer.setPadding(base + sys[0], base + sys[1], base + sys[2], base);
-            tabApps.setPadding(base + sys[0], base + sys[1], base + sys[2], dp(8));
-            settingsContentContainer.setPadding(base + sys[0], base + sys[1], base + sys[2], base);
+            statusBarScrim.getLayoutParams().height = sys[1];
+            statusBarScrim.requestLayout();
+            laptopContentContainer.setPadding(base + sys[0], base, base + sys[2], base);
+            tabApps.setPadding(base + sys[0], base, base + sys[2], dp(8));
+            settingsContentContainer.setPadding(base + sys[0], base, base + sys[2], base);
             bottomBar.setPadding(sys[0], 0, sys[2], sys[3]);
             return insets;
         });
@@ -325,39 +369,55 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         ThemePalette.applySystemBarAppearance(this, palette.isDark);
 
         rootContainer.setBackgroundColor(palette.bg);
-        float cardRadius = dp(24);
+        statusBarScrim.setBackgroundColor(palette.bg);
+        float cardRadius = dp(16);
         cardProvider.setBackground(ThemePalette.roundedRect(palette.surface, cardRadius));
         cardAppearance.setBackground(ThemePalette.roundedRect(palette.surface, cardRadius));
         cardAbout.setBackground(ThemePalette.roundedRect(palette.surface, cardRadius));
 
         appTitle.setTextColor(palette.text);
         laptopsTab.applyTheme(palette);
-
         ((TextView) findViewById(R.id.apps_title)).setTextColor(palette.text);
         settingsTitle.setTextColor(palette.text);
         providerLabel.setTextColor(palette.text);
         providerInput.setTextColor(palette.text);
         providerInput.setHintTextColor(palette.muted);
-        providerInput.setBackground(ThemePalette.roundedRect(palette.surfaceSub, dp(10)));
-        saveProviderBtn.setTextColor(palette.primary);
-        providerHintText.setTextColor(palette.muted);
+        providerInput.setBackground(ThemePalette.focusableRect(
+                palette.surfaceSub, palette.border, palette.accentText, dp(8), dp(1), dp(2)));
+        saveProviderBtn.setBackground(ThemePalette.focusableRect(
+                palette.primary, 0, palette.text, dp(12), 0, dp(3)));
+        saveProviderBtn.setTextColor(palette.onPrimary);
+        if (providerErrorShown) {
+            providerHintText.setTextColor(palette.errorText);
+        } else {
+            updateProviderHint(VpnState.getProviderHost(this));
+        }
         themeLabel.setTextColor(palette.text);
         versionText.setTextColor(palette.muted);
-        checkUpdateBtn.setTextColor(palette.primary);
+        checkUpdateBtn.setBackground(ThemePalette.focusableRect(
+                palette.surface, palette.border, palette.accentText, dp(12), dp(1), dp(2)));
+        checkUpdateBtn.setTextColor(palette.accentText);
         updateStatusText.setTextColor(palette.muted);
-        quitBtn.setTextColor(palette.muted);
+        quitBtn.setBackground(ThemePalette.focusableRect(
+                palette.surface, palette.errorText, palette.errorText, dp(12), dp(1), dp(3)));
+        quitBtn.setTextColor(palette.errorText);
 
-        themePickerRow.setBackground(ThemePalette.roundedRect(palette.surfaceSub, dp(14)));
         ThemeMode[] modes = {ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.SEPIA, ThemeMode.DARK};
         for (int i = 0; i < themeButtons.length; i++) {
             boolean active = modes[i] == selected;
             Button b = themeButtons[i];
-            b.setBackground(active ? ThemePalette.roundedRect(palette.surface, dp(10)) : null);
-            b.setTextColor(active ? palette.text : palette.muted);
-            b.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
+            b.setBackground(ThemePalette.focusableRect(
+                    palette.surface,
+                    active ? palette.accentText : palette.border,
+                    palette.accentText,
+                    dp(12),
+                    active ? dp(2) : dp(1),
+                    dp(3)));
+            b.setTextColor(active ? palette.accentText : palette.muted);
+            b.setTypeface(ThemePalette.fontWeight(active));
         }
         bottomBar.setBackgroundColor(palette.surface);
-        bottomBarDivider.setBackgroundColor(palette.surfaceSub);
+        bottomBarDivider.setBackgroundColor(palette.border);
         styleBottomBar();
         appsTab.applyTheme(palette);
         vpnSettings.applyTheme(palette);
@@ -367,16 +427,18 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         if (palette == null) {
             return;
         }
-        styleNavTab(navLaptopIcon, navLaptopLabel, TAB_LAPTOP.equals(selectedTab));
-        styleNavTab(navAppsIcon, navAppsLabel, TAB_APPS.equals(selectedTab));
-        styleNavTab(navSettingsIcon, navSettingsLabel, TAB_SETTINGS.equals(selectedTab));
+        styleNavTab(navLaptop, navLaptopIcon, navLaptopLabel, TAB_LAPTOP.equals(selectedTab));
+        styleNavTab(navApps, navAppsIcon, navAppsLabel, TAB_APPS.equals(selectedTab));
+        styleNavTab(navSettings, navSettingsIcon, navSettingsLabel, TAB_SETTINGS.equals(selectedTab));
     }
 
-    private void styleNavTab(ImageView icon, TextView label, boolean active) {
-        int color = active ? palette.primary : palette.muted;
+    private void styleNavTab(View container, ImageView icon, TextView label, boolean active) {
+        int color = active ? palette.accentText : palette.muted;
+        container.setBackground(ThemePalette.focusableRect(
+                palette.surface, 0, palette.accentText, dp(8), 0, dp(2)));
         icon.setColorFilter(color);
         label.setTextColor(color);
-        label.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
+        label.setTypeface(ThemePalette.fontWeight(active));
     }
 
     @Override
@@ -430,9 +492,12 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     }
 
     private void onQuitApp() {
-        stopService(new Intent(this, ProxyService.class));
-        startService(new Intent(this, PhoneVpnService.class).setAction(PhoneVpnService.ACTION_STOP));
-        finishAndRemoveTask();
+        ensureTheme();
+        LaptopRowHelper.showQuitConfirmDialog(this, palette, () -> {
+            stopService(new Intent(this, ProxyService.class));
+            startService(new Intent(this, PhoneVpnService.class).setAction(PhoneVpnService.ACTION_STOP));
+            finishAndRemoveTask();
+        });
     }
 
     @Override
@@ -450,6 +515,9 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
             appsTab.refreshStatus();
         } else if (TAB_SETTINGS.equals(selectedTab)) {
             vpnSettings.refresh();
+            if (!providerErrorShown) {
+                updateProviderHint(VpnState.getProviderHost(this));
+            }
         }
     }
 

@@ -43,19 +43,21 @@ final class LaptopsTabHelper {
     private TextView stateText;
     private TextView stateDetailText;
     private Button toggleBtn;
-    private TextView mobileDataHeader;
     private TextView dataUsedLabel;
     private TextView bytesText;
     private Switch routingSwitch;
+    private TextView routingSwitchSubtitle;
     private LinearLayout friendLimitRow;
     private TextView friendLimitLabel;
     private EditText friendLimitInput;
     private Button saveLimitBtn;
+    private TextView friendLimitHintText;
     private TextView laptopsHeader;
     private LinearLayout laptopsListContainer;
     private TextView pairStatusText;
     private ThemePalette palette;
     private String lastRenderKey = "";
+    private boolean limitErrorShown;
 
     LaptopsTabHelper(Activity activity, Handler uiHandler, Host host) {
         this.activity = activity;
@@ -71,14 +73,15 @@ final class LaptopsTabHelper {
         stateText = activity.findViewById(R.id.state_text);
         stateDetailText = activity.findViewById(R.id.state_detail_text);
         toggleBtn = activity.findViewById(R.id.toggle_service_btn);
-        mobileDataHeader = activity.findViewById(R.id.mobile_data_header);
         dataUsedLabel = activity.findViewById(R.id.data_used_label);
         bytesText = activity.findViewById(R.id.bytes_text);
         routingSwitch = activity.findViewById(R.id.routing_switch);
+        routingSwitchSubtitle = activity.findViewById(R.id.routing_switch_subtitle);
         friendLimitRow = activity.findViewById(R.id.friend_limit_row);
         friendLimitLabel = activity.findViewById(R.id.friend_limit_label);
         friendLimitInput = activity.findViewById(R.id.friend_limit_input);
         saveLimitBtn = activity.findViewById(R.id.save_limit_btn);
+        friendLimitHintText = activity.findViewById(R.id.friend_limit_hint_text);
         laptopsHeader = activity.findViewById(R.id.laptops_header);
         laptopsListContainer = activity.findViewById(R.id.laptops_list_container);
         pairStatusText = activity.findViewById(R.id.pair_status_text);
@@ -89,29 +92,33 @@ final class LaptopsTabHelper {
             notifyServiceIfRunning();
             host.refreshUi();
         });
-        friendLimitInput.setText(String.valueOf(AppState.getConfig().getFriendLimitMb()));
+        long limitMb = AppState.getConfig().getFriendLimitMb();
+        friendLimitInput.setText(limitMb > 0L ? String.valueOf(limitMb) : "");
         saveLimitBtn.setOnClickListener(v -> saveFriendLimit());
         toggleBtn.setOnClickListener(v -> host.onToggleService());
     }
 
     void applyTheme(ThemePalette p) {
         palette = p;
-        float cardRadius = dp(24);
+        float cardRadius = dp(16);
         cardStatus.setBackground(ThemePalette.roundedRect(palette.surface, cardRadius));
         cardUsage.setBackground(ThemePalette.roundedRect(palette.surface, cardRadius));
         cardLaptops.setBackground(ThemePalette.roundedRect(palette.surface, cardRadius));
 
         stateText.setTextColor(palette.text);
-        stateDetailText.setTextColor(palette.muted);
-        mobileDataHeader.setTextColor(palette.text);
         dataUsedLabel.setTextColor(palette.muted);
         bytesText.setTextColor(palette.text);
         routingSwitch.setTextColor(palette.text);
+        routingSwitchSubtitle.setTextColor(palette.muted);
         LaptopRowHelper.tintSwitch(routingSwitch, palette);
         friendLimitLabel.setTextColor(palette.muted);
         friendLimitInput.setTextColor(palette.text);
-        friendLimitInput.setBackground(ThemePalette.roundedRect(palette.surfaceSub, dp(10)));
-        saveLimitBtn.setTextColor(palette.primary);
+        friendLimitInput.setBackground(ThemePalette.focusableRect(
+                palette.surfaceSub, palette.border, palette.accentText, dp(8), dp(1), dp(2)));
+        saveLimitBtn.setBackground(ThemePalette.focusableRect(
+                palette.surface, palette.border, palette.accentText, dp(12), dp(1), dp(2)));
+        saveLimitBtn.setTextColor(palette.accentText);
+        friendLimitHintText.setTextColor(limitErrorShown ? palette.errorText : palette.muted);
         laptopsHeader.setTextColor(palette.text);
         pairStatusText.setTextColor(palette.muted);
         lastRenderKey = "";
@@ -121,10 +128,13 @@ final class LaptopsTabHelper {
         ProxyConfig config = AppState.getConfig();
         long nowMs = System.currentTimeMillis();
         renderStatus(config, AppState.isServiceRunning(), config.getConnectedCount(nowMs));
+        if (!limitErrorShown) {
+            updateFriendLimitHint(config.getFriendLimitMb());
+        }
 
         List<PairedLaptop> laptops = config.getLaptops();
         friendLimitRow.setVisibility(laptops.isEmpty() ? View.GONE : View.VISIBLE);
-        laptopsHeader.setText("Paired laptops (" + laptops.size() + "/" + LaptopStore.MAX_LAPTOPS + ")");
+        laptopsHeader.setText("Paired laptops (" + laptops.size() + " of " + LaptopStore.MAX_LAPTOPS + " max)");
         String renderKey = LaptopRowHelper.buildRenderKey(config, laptops, nowMs);
         if (!renderKey.equals(lastRenderKey)) {
             lastRenderKey = renderKey;
@@ -154,25 +164,41 @@ final class LaptopsTabHelper {
         boolean routingOn = config.isRoutingOn();
         String lastError = AppState.getLastError();
         int dotColor;
+        int detailColor = palette.muted;
         if (!running) {
             stateText.setText("Stopped");
-            dotColor = palette.dotStopped;
-            stateDetailText.setText(lastError.isEmpty() ? "Tap Start to accept laptop connections." : lastError);
+            if (lastError.isEmpty()) {
+                dotColor = palette.dotStopped;
+                stateDetailText.setText("Tap Start to accept laptop connections.");
+            } else {
+                dotColor = palette.dotError;
+                detailColor = palette.errorText;
+                stateDetailText.setText(lastError);
+            }
         } else if (connectedCount > 0) {
             stateText.setText("Connected");
             dotColor = palette.dotConnected;
             String countText = connectedCount == 1 ? "1 laptop connected" : connectedCount + " laptops connected";
-            stateDetailText.setText(countText + (routingOn ? " · Routing over mobile data." : " · Normal network mode."));
+            stateDetailText.setText(countText + (routingOn ? ", routing over mobile data." : ", normal network mode."));
         } else {
             stateText.setText("Waiting");
             dotColor = palette.dotWaiting;
             stateDetailText.setText("Waiting for a paired laptop to connect.");
         }
         statusDot.setBackground(ThemePalette.oval(dotColor));
+        stateDetailText.setTextColor(detailColor);
         toggleBtn.setText(running ? R.string.stop_service : R.string.start_service);
-        toggleBtn.setBackground(ThemePalette.roundedRect(running ? palette.stopBg : palette.primary, dp(26)));
+        int fill = running ? palette.stopBg : palette.primary;
+        toggleBtn.setBackground(ThemePalette.focusableRect(fill, 0, palette.text, dp(12), 0, dp(3)));
         toggleBtn.setTextColor(running ? palette.onStop : palette.onPrimary);
         bytesText.setText(UiFormat.formatBytes(config.getTotalBytesToday()));
+    }
+
+    private void updateFriendLimitHint(long limitMb) {
+        friendLimitHintText.setTextColor(palette.muted);
+        friendLimitHintText.setText(limitMb <= 0L
+                ? activity.getString(R.string.no_limit)
+                : "Non-owner laptops pause at " + limitMb + " MB per day.");
     }
 
     private void notifyServiceIfRunning() {
@@ -183,21 +209,22 @@ final class LaptopsTabHelper {
     }
 
     private void saveFriendLimit() {
-        String raw = friendLimitInput.getText().toString().trim();
-        long limitMb = LaptopStore.DEFAULT_FRIEND_LIMIT_MB;
+        String raw = friendLimitInput.getText() != null ? friendLimitInput.getText().toString().trim() : "";
+        long limitMb = 0L;
         if (!raw.isEmpty()) {
             try {
                 limitMb = Math.max(0L, Long.parseLong(raw));
             } catch (NumberFormatException e) {
-                pairStatusText.setText("Enter a valid number of MB.");
+                limitErrorShown = true;
+                friendLimitHintText.setTextColor(palette.errorText);
+                friendLimitHintText.setText("Enter a whole number of MB, or leave empty for no limit.");
                 return;
             }
         }
+        limitErrorShown = false;
         AppState.saveFriendLimitMb(activity, limitMb);
-        friendLimitInput.setText(String.valueOf(limitMb));
-        pairStatusText.setText(limitMb == 0
-                ? "Friend daily limit disabled."
-                : "Friend daily limit set to " + limitMb + " MB.");
+        friendLimitInput.setText(limitMb > 0L ? String.valueOf(limitMb) : "");
+        updateFriendLimitHint(limitMb);
         lastRenderKey = "";
         host.refreshUi();
     }

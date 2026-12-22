@@ -21,6 +21,13 @@ public final class VpnLifecyclePolicy {
         OPEN_APP
     }
 
+    public enum StartAction {
+        STOP,
+        SHOW_NO_APPS_ERROR,
+        SHOW_EXPLANATION,
+        START
+    }
+
     private VpnLifecyclePolicy() {}
 
     public static boolean isMonthlyLimitReached(long usedMobileBytes, long limitMb) {
@@ -72,5 +79,19 @@ public final class VpnLifecyclePolicy {
             return TileAction.OPEN_APP;
         }
         return TileAction.TURN_ON;
+    }
+
+    public static StartAction decideOnStart(
+            boolean isRunning, boolean hasSelectedApps, boolean firstRunAccepted) {
+        if (isRunning) {
+            return StartAction.STOP;
+        }
+        if (!hasSelectedApps) {
+            return StartAction.SHOW_NO_APPS_ERROR;
+        }
+        if (!firstRunAccepted) {
+            return StartAction.SHOW_EXPLANATION;
+        }
+        return StartAction.START;
     }
 }

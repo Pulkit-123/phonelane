@@ -191,8 +191,10 @@ final class AppsTabHelper {
 
     private String buildStatusDetail(long mobileBytes, long wifiBytes) {
         StringBuilder sb = new StringBuilder();
-        sb.append("Last DNS: ").append(VpnState.getLastDnsPath())
-                .append("\nMobile: ").append(UiFormat.formatBytes(mobileBytes))
+        if (VpnState.isRunning()) {
+            sb.append("Last DNS: ").append(VpnState.getLastDnsPath()).append('\n');
+        }
+        sb.append("Mobile: ").append(UiFormat.formatBytes(mobileBytes))
                 .append(", Wi-Fi: ").append(UiFormat.formatBytes(wifiBytes));
         int blocks = VpnState.getStats().getBlockCount();
         if (blocks > 0) {

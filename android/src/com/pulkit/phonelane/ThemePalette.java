@@ -159,8 +159,8 @@ public final class ThemePalette {
 
     private static ThemePalette dynamicPalette(Context ctx, boolean dark) {
         if (dark) {
-            int accentFill = ctx.getColor(android.R.color.system_accent1_600);
-            int accentInk = ctx.getColor(android.R.color.system_accent1_200);
+            int accentFill = ctx.getColor(android.R.color.system_accent1_200);
+            int accentInk = accentFill;
             int neutralBorder = ctx.getColor(android.R.color.system_neutral2_400);
             return new Builder()
                     .surfaces(true,
@@ -171,7 +171,7 @@ public final class ThemePalette {
                             ctx.getColor(android.R.color.system_neutral1_50),
                             ctx.getColor(android.R.color.system_neutral2_200),
                             neutralBorder)
-                    .actions(accentFill, ctx.getColor(android.R.color.system_neutral1_0), accentInk,
+                    .actions(accentFill, ctx.getColor(android.R.color.system_accent1_900), accentInk,
                             0xFFB3261E, 0xFFFFFFFF, 0xFFF28B82)
                     .dots(0xFF81C995, 0xFFFDD663, 0xFF9AA0A6, 0xFFF28B82)
                     .switches(neutralBorder, ctx.getColor(android.R.color.system_neutral1_50))
@@ -210,7 +210,7 @@ public final class ThemePalette {
         return new Builder()
                 .surfaces(true, 0xFF111318, 0xFF1D2026, 0xFF282C34)
                 .ink(0xFFE8EAF0, 0xFFA8AEBA, 0xFF78808F)
-                .actions(0xFF1E5FC2, 0xFFFFFFFF, 0xFF8AB4F8,
+                .actions(0xFF8AB4F8, 0xFF0A1F3D, 0xFF8AB4F8,
                         0xFFB3261E, 0xFFFFFFFF, 0xFFF28B82)
                 .dots(0xFF81C995, 0xFFFDD663, 0xFF9AA0A6, 0xFFF28B82)
                 .switches(0xFF78808F, 0xFFE8EAF0)

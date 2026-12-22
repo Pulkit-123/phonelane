@@ -2,13 +2,16 @@ package com.pulkit.phonelane;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.widget.Switch;
 import android.widget.TextView;
 import com.pulkit.phonelane.core.HttpMessages;
@@ -202,13 +205,38 @@ final class LaptopRowHelper {
         return row;
     }
 
+    /** Own drawables: the system track is drawn so faintly that the off state disappears. */
     static void tintSwitch(Switch sw, ThemePalette palette) {
-        int[][] states = {{android.R.attr.state_checked}, {}};
-        int trackOn = (palette.accentText & 0x00FFFFFF) | 0x66000000;
-        sw.setThumbTintList(new ColorStateList(
-                states, new int[] {palette.accentText, palette.switchThumbOff}));
-        sw.setTrackTintList(new ColorStateList(
-                states, new int[] {trackOn, palette.switchTrackOff}));
+        Context ctx = sw.getContext();
+        StateListDrawable thumb = new StateListDrawable();
+        thumb.addState(new int[] {android.R.attr.state_checked}, switchThumb(ctx, palette.surface));
+        thumb.addState(new int[0], switchThumb(ctx, palette.border));
+        StateListDrawable track = new StateListDrawable();
+        track.addState(new int[] {android.R.attr.state_checked},
+                switchTrack(ctx, palette.accentText, palette.accentText));
+        track.addState(new int[0], switchTrack(ctx, palette.surface, palette.border));
+        sw.setThumbDrawable(thumb);
+        sw.setTrackDrawable(track);
+        sw.setSwitchMinWidth(dp(ctx, 48));
+        sw.refreshDrawableState(); // an already-checked switch would keep the off colours
+    }
+
+    private static Drawable switchThumb(Context ctx, int color) {
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(color);
+        // Layer insets, not InsetDrawable: Switch reads padding and pushes the thumb past the track.
+        LayerDrawable thumb = new LayerDrawable(new Drawable[] {dot});
+        thumb.setLayerSize(0, dp(ctx, 16), dp(ctx, 16));
+        thumb.setLayerInset(0, dp(ctx, 4), dp(ctx, 4), dp(ctx, 4), dp(ctx, 4));
+        return thumb;
+    }
+
+    private static Drawable switchTrack(Context ctx, int fill, int stroke) {
+        GradientDrawable pill = ThemePalette.roundedRect(fill, dp(ctx, 12));
+        pill.setStroke(dp(ctx, 2), stroke);
+        pill.setSize(dp(ctx, 48), dp(ctx, 24));
+        return pill;
     }
 
     static void showLimitFullDialog(Context ctx, ThemePalette palette) {

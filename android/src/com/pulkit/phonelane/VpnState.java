@@ -271,7 +271,11 @@ public final class VpnState {
     }
 
     public static synchronized void flushUsageIfDirty(Context context) {
-        if (!loaded || (!usageDirty && !pendingDirty)) {
+        if (!loaded) {
+            return;
+        }
+        boolean monthChanged = monthlyUsage == null || !currentMonth().equals(monthlyUsage.getMonth());
+        if (!usageDirty && !pendingDirty && !monthChanged) {
             return;
         }
         flushUsage(context);
@@ -407,6 +411,7 @@ public final class VpnState {
                 changed = true;
             }
         }
+        committedMobileBytes = monthlyUsage.getTotalMobileBytes();
         if (drainedMobile > 0L) {
             pendingTotalMobile.addAndGet(-drainedMobile);
         }
@@ -414,7 +419,6 @@ public final class VpnState {
             usageDirty = true;
         }
         pendingDirty = false;
-        committedMobileBytes = monthlyUsage.getTotalMobileBytes();
     }
 
     private static String currentMonth() {

@@ -44,7 +44,7 @@ public final class MonthlyUsageStore {
 
     public synchronized boolean rolloverIfNeeded(String currentMonth) {
         String norm = normalizeMonth(currentMonth);
-        if (norm.equals(month)) {
+        if (norm.isEmpty() || norm.equals(month)) {
             return false;
         }
         month = norm;
@@ -67,24 +67,24 @@ public final class MonthlyUsageStore {
         boolean mobile = path == RoutePath.CELLULAR;
         if (packageName == null || packageName.isEmpty()) {
             if (mobile) {
-                otherMobileBytes += bytes;
+                otherMobileBytes = satAdd(otherMobileBytes, bytes);
             } else {
-                otherWifiBytes += bytes;
+                otherWifiBytes = satAdd(otherWifiBytes, bytes);
             }
             return;
         }
         Entry entry = byApp.computeIfAbsent(packageName, k -> new Entry());
         if (mobile) {
-            entry.mobileBytes += bytes;
+            entry.mobileBytes = satAdd(entry.mobileBytes, bytes);
         } else {
-            entry.wifiBytes += bytes;
+            entry.wifiBytes = satAdd(entry.wifiBytes, bytes);
         }
     }
 
     public synchronized void recordDnsMobile(String currentMonth, long bytes) {
         rolloverIfNeeded(currentMonth);
         if (bytes > 0L) {
-            dnsMobileBytes += bytes;
+            dnsMobileBytes = satAdd(dnsMobileBytes, bytes);
         }
     }
 
@@ -105,17 +105,23 @@ public final class MonthlyUsageStore {
     public synchronized long getTotalWifiBytes() {
         long sum = otherWifiBytes;
         for (Entry e : byApp.values()) {
-            sum += e.wifiBytes;
+            sum = satAdd(sum, e.wifiBytes);
         }
         return sum;
     }
 
     public synchronized long getTotalMobileBytes() {
-        long sum = dnsMobileBytes + otherMobileBytes;
+        long sum = satAdd(dnsMobileBytes, otherMobileBytes);
         for (Entry e : byApp.values()) {
-            sum += e.mobileBytes;
+            sum = satAdd(sum, e.mobileBytes);
         }
         return sum;
+    }
+
+    private static long satAdd(long a, long b) {
+        long cleanA = Math.max(0L, a);
+        long cleanB = Math.max(0L, b);
+        return cleanA > Long.MAX_VALUE - cleanB ? Long.MAX_VALUE : cleanA + cleanB;
     }
 
     public synchronized Map<String, Entry> snapshotApps() {

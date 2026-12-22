@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.LongSupplier;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -117,7 +118,7 @@ public final class TcpForwarder implements AutoCloseable {
 
     public void handlePacket(IpPacket.Parsed pkt, byte[] raw) {
         boolean isSyn = (pkt.tcpFlags & IpPacket.TCP_SYN) != 0
-                && (pkt.tcpFlags & IpPacket.TCP_ACK) == 0;
+                && (pkt.tcpFlags & (IpPacket.TCP_ACK | IpPacket.TCP_RST)) == 0;
         if (isSyn) {
             handleSyn(pkt);
             return;
@@ -146,21 +147,31 @@ public final class TcpForwarder implements AutoCloseable {
         TcpSession session = new TcpSession(
                 pkt.flow, pkt.tcpSeq, pkt.tcpWindow, policy.packageName, policy.mobileFallback);
         sessions.put(pkt.flow, session);
-        executor.execute(() -> connectAndPump(session));
+        try {
+            executor.execute(() -> connectAndPump(session));
+        } catch (RejectedExecutionException rejected) {
+            closeSession(session);
+        }
     }
 
     private void connectAndPump(TcpSession session) {
         ConnectResult conn = openOutbound(session);
-        if (conn == null || session.closed) {
-            if (conn != null) {
-                closeQuietly(conn.socket);
+        if (conn == null) {
+            if (!session.closed) {
+                sendRst(session);
             }
-            sendRst(session);
             closeSession(session);
             return;
         }
-        session.socket = conn.socket;
-        session.activePath = conn.path;
+        synchronized (session.lock) {
+            if (session.closed) {
+                closeQuietly(conn.socket);
+                closeSession(session);
+                return;
+            }
+            session.socket = conn.socket;
+            session.activePath = conn.path;
+        }
         early.watch(session);
         sendTracked(session, IpPacket.TCP_SYN | IpPacket.TCP_ACK, null);
         pumpFromSocket(session);

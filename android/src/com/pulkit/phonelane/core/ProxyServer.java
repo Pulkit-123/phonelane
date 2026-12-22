@@ -18,11 +18,13 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.IntConsumer;
 import java.util.function.IntPredicate;
 import java.util.function.LongConsumer;
 import javax.net.ServerSocketFactory;
 import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLSocket;
 
 /** Pure Java HTTP proxy server handling CONNECT tunnels, plain HTTP, /status, and /config. */
 public final class ProxyServer implements AutoCloseable {
@@ -109,10 +111,13 @@ public final class ProxyServer implements AutoCloseable {
 
     private void acceptLoop() {
         while (running) {
+            Socket client = null;
             try {
-                Socket client = serverSocket.accept();
-                workers.execute(() -> handleClient(client));
-            } catch (IOException e) {
+                client = serverSocket.accept();
+                Socket accepted = client;
+                workers.execute(() -> handleClient(accepted));
+            } catch (IOException | RejectedExecutionException e) {
+                closeQuietly(client);
                 if (!running || serverSocket.isClosed()) {
                     break;
                 }
@@ -215,17 +220,20 @@ public final class ProxyServer implements AutoCloseable {
         boolean isGetStatus = "GET".equalsIgnoreCase(req.method) && "/status".equals(req.target);
         boolean isPostConfig = "POST".equalsIgnoreCase(req.method) && "/config".equals(req.target);
         if (!isGetStatus && !isPostConfig) {
+            drainAvailable(in);
             HttpMessages.sendResponse(out, 404, "Not Found", null, "Not found\n");
             return;
         }
-        String body = isPostConfig ? HttpMessages.readBody(in, req.headers, 65536) : "";
         String token = req.headers.get("x-phonelane-token");
         PairedLaptop laptop = config.authenticateToken(token, clientIp);
         if (laptop == null) {
+            drainAvailable(in);
             HttpMessages.sendResponse(
                     out, 401, "Unauthorized", null, "Laptop removed or invalid token\n");
+            drainAvailable(in);
             return;
         }
+        String body = isPostConfig ? HttpMessages.readBody(in, req.headers, 65536) : "";
         config.recordLaptopSeen(laptop);
         closeIdleTunnels();
         if (isGetStatus) {
@@ -288,6 +296,10 @@ public final class ProxyServer implements AutoCloseable {
             return;
         }
         registerLaptopSocket(laptop.getId(), client);
+        if (!config.isLaptopPaired(laptop.getId())) {
+            unregisterLaptopSocket(laptop.getId(), client);
+            return;
+        }
         laptop.incrementActiveConnections();
         activeCountListener.accept(config.incrementActiveConnections());
         try {
@@ -315,6 +327,9 @@ public final class ProxyServer implements AutoCloseable {
         }
         try (Socket upstream = backend.createSocket(path)) {
             registerLaptopSocket(laptop.getId(), upstream);
+            if (!config.isLaptopPaired(laptop.getId())) {
+                return;
+            }
             try {
                 upstream.connect(new InetSocketAddress(addr, target.port), CONNECT_TIMEOUT_MS);
                 config.recordConnection(path);
@@ -397,7 +412,7 @@ public final class ProxyServer implements AutoCloseable {
                 () -> copyStream(clientIn, upOut, onBytes, upstream, client, upstream), "phonelane-up");
         t.setDaemon(true);
         t.start();
-        copyStream(upIn, clientOut, onBytes, null, client, upstream);
+        copyStream(upIn, clientOut, onBytes, client, client, upstream);
         try {
             t.join(2000);
         } catch (InterruptedException e) {
@@ -422,12 +437,28 @@ public final class ProxyServer implements AutoCloseable {
                     onBytes.accept(n);
                 }
             }
-            if (toShutdownOut != null && !toShutdownOut.isClosed()) {
+            if (toShutdownOut != null && !toShutdownOut.isClosed()
+                    && !(toShutdownOut instanceof SSLSocket)) {
                 toShutdownOut.shutdownOutput();
             }
-        } catch (IOException ignored) {
+        } catch (IOException | UnsupportedOperationException ignored) {
             closeQuietly(client);
             closeQuietly(upstream);
+        }
+    }
+
+    private static void drainAvailable(InputStream in) {
+        try {
+            byte[] discard = new byte[1024];
+            int remaining = 65536;
+            while (remaining > 0 && in.available() > 0) {
+                int n = in.read(discard, 0, Math.min(discard.length, remaining));
+                if (n <= 0) {
+                    break;
+                }
+                remaining -= n;
+            }
+        } catch (IOException ignored) {
         }
     }
 

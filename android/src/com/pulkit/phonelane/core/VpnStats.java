@@ -37,19 +37,23 @@ public final class VpnStats {
             return;
         }
         if (path == RoutePath.CELLULAR) {
-            totalCellularBytes.addAndGet(bytes);
+            addSaturated(totalCellularBytes, bytes);
         } else {
-            totalWifiBytes.addAndGet(bytes);
+            addSaturated(totalWifiBytes, bytes);
         }
         if (packageName == null || packageName.isEmpty()) {
             return;
         }
         AppBytes entry = byApp.computeIfAbsent(packageName, k -> new AppBytes());
         if (path == RoutePath.CELLULAR) {
-            entry.cellularBytes.addAndGet(bytes);
+            addSaturated(entry.cellularBytes, bytes);
         } else {
-            entry.wifiBytes.addAndGet(bytes);
+            addSaturated(entry.wifiBytes, bytes);
         }
+    }
+
+    private static void addSaturated(AtomicLong target, long delta) {
+        target.getAndUpdate(cur -> cur > Long.MAX_VALUE - delta ? Long.MAX_VALUE : cur + delta);
     }
 
     public long getWifiBytes(String packageName) {

@@ -128,7 +128,8 @@ public final class LaptopStore {
     }
 
     public static boolean isFriendLimitReached(PairedLaptop laptop, long friendLimitMb) {
-        if (laptop == null || laptop.isOwner() || friendLimitMb <= 0L) {
+        if (laptop == null || laptop.isOwner() || friendLimitMb <= 0L
+                || friendLimitMb >= Long.MAX_VALUE / BYTES_PER_MB) {
             return false;
         }
         return laptop.getBytesToday() >= friendLimitMb * BYTES_PER_MB;
@@ -201,7 +202,8 @@ public final class LaptopStore {
         if (id.isEmpty()) {
             id = UUID.randomUUID().toString();
         }
-        int port = (int) extractJsonLong(obj, "port", 8766L);
+        long rawPort = extractJsonLong(obj, "port", 8766L);
+        int port = (rawPort >= 1L && rawPort <= 65535L) ? (int) rawPort : 8766;
         String name = extractJsonString(obj, "name");
         boolean owner = extractJsonBool(obj, "owner", false);
         long bytesToday = extractJsonLong(obj, "bytesToday", 0L);

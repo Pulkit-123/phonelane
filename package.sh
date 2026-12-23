@@ -52,7 +52,7 @@ R
     cat >> "$P/READ ME FIRST.txt" <<R
 
 This version has not been tested on Windows. If it does not work for you, use the previous release:
-https://github.com/Pulkit-123/phonelane/releases/tag/v1.3.0
+https://github.com/Pulkit-123/phonelane/releases/tag/v1.2.0
 R
   fi
   (cd "$D/work/PhoneLane-$os" && zip -qr -X "$D/PhoneLane-$os.zip" PhoneLane -x '*__pycache__*')

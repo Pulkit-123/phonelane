@@ -297,18 +297,7 @@ public final class PhoneVpnService extends VpnService {
             maintenancePool.shutdownNow();
             maintenancePool = null;
         }
-        if (tcpForwarder != null) {
-            tcpForwarder.close();
-            tcpForwarder = null;
-        }
-        if (udpForwarder != null) {
-            udpForwarder.close();
-            udpForwarder = null;
-        }
-        if (dotClient != null) {
-            dotClient.close();
-            dotClient = null;
-        }
+        closeConnectionsOffMainThread();
         if (tunFd != null) {
             try {
                 tunFd.close();
@@ -331,6 +320,27 @@ public final class PhoneVpnService extends VpnService {
         }
     }
 
+    /** Stop runs on Android's main thread, where closing a secure connection crashes the app. */
+    private void closeConnectionsOffMainThread() {
+        TcpForwarder tcp = tcpForwarder;
+        UdpNatForwarder udp = udpForwarder;
+        DotClient dot = dotClient;
+        tcpForwarder = null;
+        udpForwarder = null;
+        dotClient = null;
+        new Thread(() -> {
+            if (tcp != null) {
+                tcp.close();
+            }
+            if (udp != null) {
+                udp.close();
+            }
+            if (dot != null) {
+                dot.close();
+            }
+        }, "phonelane-close").start();
+    }
+
     private void createNotificationChannel() {
         NotificationChannel ch = new NotificationChannel(
                 CHANNEL_ID, "Phone routing VPN", NotificationManager.IMPORTANCE_LOW);
@@ -346,7 +356,7 @@ public final class PhoneVpnService extends VpnService {
         if (nm == null || !running) {
             return;
         }
-        String body = "DNS: " + VpnState.getLastDnsPath()
+        String body = "Site lookups: " + VpnState.getLastDnsPath()
                 + ", Mobile: " + UiFormat.formatBytes(
                         VpnState.getTotalDnsCellularBytes(this)
                                 + VpnState.getStats().getTotalCellularBytes());

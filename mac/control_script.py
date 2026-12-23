@@ -448,21 +448,28 @@ document.getElementById('manualHostInput').addEventListener('input', () => {
   setMsg('addHostMsg', '');
 });
 
+let addingHost = false;  // a second submit while one is in flight would report the site as an error
 document.getElementById('addHostForm').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  if (isStopped) return;
+  if (isStopped || addingHost) return;
   const inp = document.getElementById('manualHostInput');
-  setMsg('addHostMsg', '');
-  const data = await postJson('/api/hosts/add', { host: inp.value }, 'addHostError', 'manualHostInput');
-  if (!data) return;
-  inp.value = '';
-  if (data.already_in_list) {
-    const note = data.was_enabled
-      ? `${data.host} is already in the list.`
-      : `${data.host} is already in the list. Turned it back on.`;
-    setMsg('addHostMsg', note);
+  if (!inp.value.trim()) return;
+  addingHost = true;
+  try {
+    setMsg('addHostMsg', '');
+    const data = await postJson('/api/hosts/add', { host: inp.value }, 'addHostError', 'manualHostInput');
+    if (!data) return;
+    inp.value = '';
+    if (data.already_in_list) {
+      const note = data.was_enabled
+        ? `${data.host} is already in the list.`
+        : `${data.host} is already in the list. Turned it back on.`;
+      setMsg('addHostMsg', note);
+    }
+    await refresh();
+  } finally {
+    addingHost = false;
   }
-  await refresh();
 });
 
 let reportId = null, reportTimer = null;

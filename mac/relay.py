@@ -19,6 +19,7 @@ from traffic_rules import RouteDecision
 
 DEFAULT_RELAY_PORT = 8767
 _BUFFER_SIZE = 16384
+TUNNEL_IDLE_SECONDS = 300.0  # no data either way for this long: close, so a frozen phone cannot hang a tunnel forever
 _HEAD_TIMEOUT_SECS = 30.0
 
 
@@ -107,13 +108,39 @@ def _shutdown_tcp(sock: socket.socket, how: int) -> None:
         socket.socket.shutdown(sock, how)
 
 
-def _pump_one_way(src: socket.socket, dst: socket.socket, on_bytes: Callable[[int], None] | None = None) -> None:
+class _IdleClock:
+    """Shared by both pump threads of one tunnel: the last time data moved in either direction."""
+
+    def __init__(self) -> None:
+        self.last = time.monotonic()
+
+    def touch(self) -> None:
+        self.last = time.monotonic()
+
+    def idle_for(self) -> float:
+        return time.monotonic() - self.last
+
+
+def _pump_one_way(
+    src: socket.socket,
+    dst: socket.socket,
+    on_bytes: Callable[[int], None] | None = None,
+    idle: _IdleClock | None = None,
+) -> None:
     try:
         while True:
-            data = src.recv(_BUFFER_SIZE)
+            try:
+                data = src.recv(_BUFFER_SIZE)
+            except socket.timeout:
+                # This direction is quiet; keep going while the other direction still moves data.
+                if idle is None or idle.idle_for() >= TUNNEL_IDLE_SECONDS:
+                    raise
+                continue
             if not data:
                 break
             dst.sendall(data)
+            if idle is not None:
+                idle.touch()
             if on_bytes is not None:
                 on_bytes(len(data))
         _shutdown_tcp(dst, socket.SHUT_WR)
@@ -129,16 +156,17 @@ def _relay_bidirectional(
     up_prefix: bytes = b"",
     on_bytes: Callable[[int], None] | None = None,
 ) -> None:
-    client.settimeout(None)
-    upstream.settimeout(None)
+    idle = _IdleClock()
+    client.settimeout(TUNNEL_IDLE_SECONDS)
+    upstream.settimeout(TUNNEL_IDLE_SECONDS)
     for dst_sock, prefix in ((upstream, client_prefix), (client, up_prefix)):
         if prefix:
             dst_sock.sendall(prefix)
             if on_bytes is not None:
                 on_bytes(len(prefix))
-    t = threading.Thread(target=_pump_one_way, args=(client, upstream, on_bytes), daemon=True)
+    t = threading.Thread(target=_pump_one_way, args=(client, upstream, on_bytes, idle), daemon=True)
     t.start()
-    _pump_one_way(upstream, client, on_bytes)
+    _pump_one_way(upstream, client, on_bytes, idle)
     t.join(timeout=2.0)
 
 

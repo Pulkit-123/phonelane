@@ -6,6 +6,8 @@ from types import SimpleNamespace
 from unittest import mock
 
 import socket
+import threading
+import time
 
 import platform_support
 import relay
@@ -60,6 +62,64 @@ class ReviewFixTests(unittest.TestCase):
                 self.assertTrue(state_store.restore_claude_settings(path, backup))
             self.assertEqual(seen, [""])
             self.assertEqual(state_store.load_json_dict(path), {})
+
+
+class WatchdogRestoreAndPacingTests(unittest.TestCase):
+    def test_failed_settings_restore_is_not_reported_as_restored_and_is_retried(self):
+        import watchdog
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            settings = state_dir / "settings.json"
+            settings.write_text("{not json", encoding="utf-8")
+            state_store.save_json_dict(state_dir / "state.json", {"active": True, "settings_backup": {"had_https_proxy": False}})
+            self.assertFalse(watchdog.recover_if_needed(state_dir, settings, 0))
+            state = state_store.load_json_dict(state_dir / "state.json")
+            self.assertIn("could not restore", state["auto_restored_msg"])
+            self.assertNotIn("Settings were restored", state["auto_restored_msg"])
+            self.assertTrue(watchdog._settings_restore_pending(state_dir))
+
+    def test_unreachable_phone_is_polled_every_15_seconds(self):
+        from pacing import UNREACHABLE_SECONDS, PollPacer
+
+        ctrl = SimpleNamespace(traffic=SimpleNamespace(state={"total_bytes_today": 5}), phone_unreachable=True)
+        self.assertEqual(PollPacer(ctrl).seconds(), 15.0)
+        self.assertEqual(UNREACHABLE_SECONDS, 15.0)
+
+
+class TunnelIdleTests(unittest.TestCase):
+    def _run_tunnel(self, client_end, upstream_end):
+        done = threading.Event()
+
+        def run():
+            relay._relay_bidirectional(client_end, upstream_end)
+            done.set()
+
+        threading.Thread(target=run, daemon=True).start()
+        return done
+
+    def test_silent_tunnel_is_closed_after_idle_limit(self):
+        a, client_end = socket.socketpair()
+        b, upstream_end = socket.socketpair()
+        with mock.patch.object(relay, "TUNNEL_IDLE_SECONDS", 0.3):
+            done = self._run_tunnel(client_end, upstream_end)
+            self.assertTrue(done.wait(3.0), "tunnel with no data either way was not closed")
+        for s in (a, b, client_end, upstream_end):
+            s.close()
+
+    def test_tunnel_with_data_moving_one_way_stays_open(self):
+        a, client_end = socket.socketpair()
+        b, upstream_end = socket.socketpair()
+        with mock.patch.object(relay, "TUNNEL_IDLE_SECONDS", 0.3):
+            done = self._run_tunnel(client_end, upstream_end)
+            for _ in range(8):
+                a.sendall(b"x")
+                self.assertEqual(b.recv(1), b"x")
+                time.sleep(0.1)
+            self.assertFalse(done.is_set(), "tunnel closed while data was still flowing")
+        for s in (a, b, client_end, upstream_end):
+            s.close()
+        done.wait(3.0)
 
 
 if __name__ == "__main__":

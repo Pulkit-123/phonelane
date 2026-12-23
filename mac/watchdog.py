@@ -18,6 +18,9 @@ from state_store import (
 )
 
 
+RESTORE_RETRY_SECONDS = 30.0  # settings file still unreadable or unwritable: try again this often
+
+
 def _pid_file_matches(pid_path: Path, expected_pid: int, expected_boot_id: str) -> bool:
     if not pid_path.exists():
         return True
@@ -62,12 +65,16 @@ def recover_if_needed(
         state = {}
 
     restored = False
+    failed = False
     has_backup = isinstance(state.get("settings_backup"), dict) or isinstance(state.get("mac_backup"), dict)
     if state.get("active") or has_backup:
         settings_backup = state.get("settings_backup")
-        if isinstance(settings_backup, dict) and restore_claude_settings(settings_path, settings_backup):
-            state.pop("settings_backup", None)
-            restored = True
+        if isinstance(settings_backup, dict):
+            if restore_claude_settings(settings_path, settings_backup):
+                state.pop("settings_backup", None)
+                restored = True
+            else:
+                failed = True
         mac_backup = state.get("mac_backup")
         if isinstance(mac_backup, dict):
             with contextlib.suppress(OSError, subprocess.SubprocessError):
@@ -75,7 +82,10 @@ def recover_if_needed(
                 state.pop("mac_backup", None)
                 restored = True
         state["active"] = False
-        state["auto_restored_msg"] = "Recovered after an unexpected stop. Settings were restored."
+        if failed:
+            state["auto_restored_msg"] = "PhoneLane stopped unexpectedly and could not restore Claude's settings yet. It will keep trying."
+        else:
+            state["auto_restored_msg"] = "Recovered after an unexpected stop. Settings were restored."
         with contextlib.suppress(OSError):
             save_json_dict(state_path, state)
 
@@ -96,7 +106,17 @@ def watch_parent(
         if not _pid_file_matches(pid_path, parent_pid, boot_id):
             return False
         time.sleep(poll_interval)
-    return recover_if_needed(state_dir, settings_path, parent_pid, boot_id)
+    restored = recover_if_needed(state_dir, settings_path, parent_pid, boot_id)
+    while _pid_file_matches(pid_path, parent_pid, boot_id) and _settings_restore_pending(state_dir):
+        time.sleep(RESTORE_RETRY_SECONDS)
+        recover_if_needed(state_dir, settings_path, parent_pid, boot_id)
+    return restored
+
+
+def _settings_restore_pending(state_dir: Path) -> bool:
+    with contextlib.suppress(OSError, json.JSONDecodeError, ValueError, TypeError):
+        return isinstance(load_json_dict(state_dir / "state.json").get("settings_backup"), dict)
+    return False
 
 
 def main() -> None:

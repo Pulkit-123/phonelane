@@ -25,9 +25,16 @@ final class FirstRunDialog {
         showInternal(activity, palette, true, null);
     }
 
+    private static Dialog shown;
+
     private static void showInternal(
             Activity activity, ThemePalette palette, boolean readOnly, Runnable onAccepted) {
+        // Rapid taps must not stack the sheet: a leftover copy could record a choice after routing started.
+        if (shown != null && shown.isShowing()) {
+            return;
+        }
         Dialog dialog = new Dialog(activity);
+        shown = dialog;
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setCanceledOnTouchOutside(readOnly);
 
@@ -71,6 +78,7 @@ final class FirstRunDialog {
             w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.CENTER);
         }
+        dialog.setOnDismissListener(d -> shown = null);
         dialog.show();
     }
 

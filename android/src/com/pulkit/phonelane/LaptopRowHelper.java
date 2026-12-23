@@ -21,6 +21,7 @@ import com.pulkit.phonelane.core.ProxyConfig;
 import com.pulkit.phonelane.core.UiFormat;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -134,8 +135,25 @@ final class LaptopRowHelper {
         LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         stLp.setMarginStart(dp(ctx, 8));
-        row.addView(status, stLp);
+        if (isTight(ctx)) {
+            // Narrow screen with large text: the status goes under the name instead of squeezing it.
+            LinearLayout stack = new LinearLayout(ctx);
+            stack.setOrientation(LinearLayout.VERTICAL);
+            row.removeView(title);
+            // Explicit widths: the side-by-side "0 wide, take the rest" rule would hide the name here.
+            stack.addView(title, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            stack.addView(status);
+            row.addView(stack, titleLp);
+        } else {
+            row.addView(status, stLp);
+        }
         return row;
+    }
+
+    private static boolean isTight(Context ctx) {
+        android.content.res.Configuration c = ctx.getResources().getConfiguration();
+        return c.screenWidthDp / c.fontScale < 300;
     }
 
     private static TextView buildDetailLine(
@@ -202,6 +220,13 @@ final class LaptopRowHelper {
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         rmLp.setMarginStart(dp(ctx, 8));
         row.addView(removeBtn, rmLp);
+        if (isTight(ctx)) {
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setGravity(Gravity.START);
+            swLp.width = LinearLayout.LayoutParams.MATCH_PARENT;
+            swLp.weight = 0;
+            rmLp.setMarginStart(0);
+        }
         return row;
     }
 
@@ -357,7 +382,13 @@ final class LaptopRowHelper {
         return btn;
     }
 
+    // Rapid taps used to stack the same dialog several times: while one is showing, ignore the next.
+    private static WeakReference<AlertDialog> shownDialog;
+
     static void showTransparentDialog(AlertDialog dialog) {
+        AlertDialog open = shownDialog == null ? null : shownDialog.get();
+        if (open != null && open.isShowing()) return;
+        shownDialog = new WeakReference<>(dialog);
         dialog.show();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));

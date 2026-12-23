@@ -59,6 +59,7 @@ class PhoneLaneController:
         self._tick_lock = threading.Lock()
         self.refused_host = ""  # last site refused while the phone was away
         self.last_ok_time: float | None = None
+        self.phone_unreachable = False  # set by each watchdog tick; PollPacer polls faster while True
         self.last_tick_time: float | None = None
         self.qr_png_bytes: bytes | None = None
         self.qr_url = ""
@@ -425,6 +426,7 @@ class PhoneLaneController:
     def watchdog_tick(self, now: float | None = None) -> None:
         if not self._tick_lock.acquire(blocking=False):
             return
+        self.phone_unreachable = False
         try:
             self._run_watchdog_tick(self.clock() if now is None else now)
         finally:
@@ -479,6 +481,7 @@ class PhoneLaneController:
         self._handle_unreachable_tick(current)
 
     def _handle_unreachable_tick(self, current: float) -> None:
+        self.phone_unreachable = True
         action = ""
         with self.lock:
             wanted_on = bool(self.state.get("wanted_on", False))

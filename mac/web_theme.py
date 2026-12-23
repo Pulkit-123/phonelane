@@ -12,16 +12,16 @@ _DARK_VARS = """
     --text: #eceef2;
     --muted: #a6adb8;
     --border: #38404a;
-    --accent: #8ab4f8;
-    --accent-fg: #0b192e;
+    --accent: #f4845f;
+    --accent-fg: #2a0d03;
     --input-bg: #15181c;
     --control-border: #6e7681;
     --code-bg: #22272e;
     --btn-sec-bg: #22272e;
     --btn-sec-text: #eceef2;
     --btn-sec-border: #6e7681;
-    --btn-on-bg: #8ab4f8;
-    --btn-on-text: #0b192e;
+    --btn-on-bg: #f4845f;
+    --btn-on-text: #2a0d03;
     --btn-off-bg: #22272e;
     --btn-off-text: #eceef2;
     --btn-off-border: #6e7681;
@@ -30,9 +30,9 @@ _DARK_VARS = """
     --notice-text: #eceef2;
     --state-ok-bg: #173322;
     --state-ok-text: #81c995;
-    --state-err-bg: #3d1d1c;
-    --state-err-text: #f6a29a;
-    --err: #f6a29a;
+    --state-err-bg: #40182c;
+    --state-err-text: #ff8cba;
+    --err: #ff8cba;
     color-scheme: dark;
 """
 
@@ -44,7 +44,7 @@ THEME_CSS = f"""
     --text: #14171c;
     --muted: #4b5563;
     --border: #d0d5dd;
-    --accent: #1a56c4;
+    --accent: #b23c17;
     --accent-fg: #ffffff;
     --input-bg: #ffffff;
     --control-border: #767d87;
@@ -52,7 +52,7 @@ THEME_CSS = f"""
     --btn-sec-bg: #eef0f4;
     --btn-sec-text: #14171c;
     --btn-sec-border: #767d87;
-    --btn-on-bg: #1a56c4;
+    --btn-on-bg: #b23c17;
     --btn-on-text: #ffffff;
     --btn-off-bg: #eef0f4;
     --btn-off-text: #14171c;
@@ -62,9 +62,9 @@ THEME_CSS = f"""
     --notice-text: #14171c;
     --state-ok-bg: #e6f4ea;
     --state-ok-text: #116b2f;
-    --state-err-bg: #fce8e6;
-    --state-err-text: #a61b1b;
-    --err: #a61b1b;
+    --state-err-bg: #fce4ee;
+    --state-err-text: #a30d4c;
+    --err: #a30d4c;
     color-scheme: light;
   }}
   :root[data-theme="sepia"] {{
@@ -74,7 +74,7 @@ THEME_CSS = f"""
     --text: #2e2416;
     --muted: #5a4b36;
     --border: #c8b896;
-    --accent: #7a4a1e;
+    --accent: #9c3a14;
     --accent-fg: #fbf6ea;
     --input-bg: #fbf6ea;
     --control-border: #7f6d52;
@@ -82,7 +82,7 @@ THEME_CSS = f"""
     --btn-sec-bg: #ede2c6;
     --btn-sec-text: #2e2416;
     --btn-sec-border: #7f6d52;
-    --btn-on-bg: #7a4a1e;
+    --btn-on-bg: #9c3a14;
     --btn-on-text: #fbf6ea;
     --btn-off-bg: #ede2c6;
     --btn-off-text: #2e2416;
@@ -92,9 +92,9 @@ THEME_CSS = f"""
     --notice-text: #2e2416;
     --state-ok-bg: #dce8d5;
     --state-ok-text: #1f542e;
-    --state-err-bg: #f3d9d4;
-    --state-err-text: #8c2318;
-    --err: #8c2318;
+    --state-err-bg: #f3d8dc;
+    --state-err-text: #95104a;
+    --err: #95104a;
     color-scheme: light;
   }}
   :root[data-theme="dark"] {{{_DARK_VARS}  }}

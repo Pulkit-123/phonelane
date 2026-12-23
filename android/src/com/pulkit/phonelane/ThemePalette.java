@@ -158,20 +158,20 @@ public final class ThemePalette {
         return new Builder()
                 .surfaces(false, 0xFFF5F6FA, 0xFFFFFFFF, 0xFFECEEF4)
                 .ink(0xFF1A1C1E, 0xFF525760, 0xFF727780)
-                .actions(0xFF1557B0, 0xFFFFFFFF, 0xFF1557B0,
-                        0xFFB3261E, 0xFFFFFFFF, 0xFFB3261E)
-                .dots(0xFF137333, 0xFFB06000, 0xFF6C727A, 0xFFB3261E)
+                .actions(0xFFB23C17, 0xFFFFFFFF, 0xFFB23C17,
+                        0xFFA30D4C, 0xFFFFFFFF, 0xFFA30D4C)
+                .dots(0xFF137333, 0xFF8A6A00, 0xFF6C727A, 0xFFA30D4C)
                 .switches(0xFF767B84, 0xFFFFFFFF)
                 .build();
     }
 
     private static ThemePalette darkPalette() {
         return new Builder()
-                .surfaces(true, 0xFF111318, 0xFF1D2026, 0xFF282C34)
+                .surfaces(true, 0xFF111318, 0xFF262A32, 0xFF31353E)
                 .ink(0xFFE8EAF0, 0xFFA8AEBA, 0xFF78808F)
-                .actions(0xFF8AB4F8, 0xFF0A1F3D, 0xFF8AB4F8,
-                        0xFFB3261E, 0xFFFFFFFF, 0xFFF28B82)
-                .dots(0xFF81C995, 0xFFFDD663, 0xFF9AA0A6, 0xFFF28B82)
+                .actions(0xFFF4845F, 0xFF2A0D03, 0xFFF4845F,
+                        0xFFB0125A, 0xFFFFFFFF, 0xFFFF8CBA)
+                .dots(0xFF81C995, 0xFFFDD663, 0xFF9AA0A6, 0xFFFF8CBA)
                 .switches(0xFF78808F, 0xFFE8EAF0)
                 .build();
     }
@@ -180,9 +180,9 @@ public final class ThemePalette {
         return new Builder()
                 .surfaces(false, 0xFFF4ECD8, 0xFFFBF6EA, 0xFFEFE5CE)
                 .ink(0xFF3B2F1E, 0xFF5F4F39, 0xFF7D6B53)
-                .actions(0xFF7B4E24, 0xFFFDF8EE, 0xFF7B4E24,
-                        0xFFA5281B, 0xFFFDF8EE, 0xFFA5281B)
-                .dots(0xFF2E6F40, 0xFF9A5500, 0xFF7D6B53, 0xFFA5281B)
+                .actions(0xFF9C3A14, 0xFFFDF8EE, 0xFF9C3A14,
+                        0xFF95104A, 0xFFFDF8EE, 0xFF95104A)
+                .dots(0xFF2E6F40, 0xFF7A5E00, 0xFF7D6B53, 0xFF95104A)
                 .switches(0xFF7D6B53, 0xFFFDF8EE)
                 .build();
     }

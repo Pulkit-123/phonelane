@@ -22,7 +22,7 @@ from typing import Any
 
 import platform_support
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 REPO = "Pulkit-123/phonelane"
 LATEST_RELEASE_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 ALLOWED_DOWNLOAD_PREFIX = f"https://github.com/{REPO}/"

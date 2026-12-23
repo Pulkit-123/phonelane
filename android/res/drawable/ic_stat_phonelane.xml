@@ -4,10 +4,11 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M7,2h10c1.1,0 2,0.9 2,2v16c0,1.1 -0.9,2 -2,2H7c-1.1,0 -2,-0.9 -2,-2V4c0,-1.1 0.9,-2 2,-2zM7,5v13h10V5H7z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M12,7.5l3.5,4h-2.2v4.5h-2.6v-4.5H8.5l3.5,-4z" />
+    <!-- The launcher art in one colour, filling the status-bar size -->
+    <group android:scaleX="0.029586" android:scaleY="0.029586" android:translateX="-3.148032" android:translateY="-3.148032">
+        <path android:pathData="M436,200H588A96,96 0 0 1 684,296V728A96,96 0 0 1 588,824H436A96,96 0 0 1 340,728V296A96,96 0 0 1 436,200Z" android:strokeColor="#FFFFFF" android:strokeWidth="52" />
+        <path android:pathData="M434,336H590A38,38 0 0 1 628,374V374A38,38 0 0 1 590,412H434A38,38 0 0 1 396,374V374A38,38 0 0 1 434,336Z" android:fillColor="#FFFFFF" />
+        <path android:pathData="M434,564H590A38,38 0 0 1 628,602V602A38,38 0 0 1 590,640H434A38,38 0 0 1 396,602V602A38,38 0 0 1 434,564Z" android:fillColor="#FFFFFF" />
+        <path android:pathData="M466,462L512,520L558,462" android:strokeColor="#FFFFFF" android:strokeWidth="44" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
 </vector>

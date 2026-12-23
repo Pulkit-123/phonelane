@@ -7,7 +7,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.Button;
+import android.view.View;
 import android.widget.TextView;
 import com.pulkit.phonelane.core.ReleaseChecker;
 import java.io.ByteArrayOutputStream;
@@ -44,8 +44,9 @@ final class UpdateHelper {
         return installer != null && installer.startsWith("org.fdroid.");
     }
 
-    static void checkForUpdates(Activity activity, TextView statusView, Button checkBtn) {
-        checkBtn.setEnabled(false);
+    static void checkForUpdates(Activity activity, TextView statusView, View trigger, View spinner) {
+        trigger.setEnabled(false);
+        spinner.setVisibility(View.VISIBLE);
         statusView.setText("Checking for updates...");
         String currentVersion = installedVersionName(activity);
         Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -72,7 +73,8 @@ final class UpdateHelper {
             final String finalMsg = message;
             final String finalUrl = downloadUrl;
             uiHandler.post(() -> {
-                checkBtn.setEnabled(true);
+                trigger.setEnabled(true);
+                spinner.setVisibility(View.GONE);
                 statusView.setText(finalMsg);
                 if (finalUrl != null) {
                     openInBrowser(activity, statusView, finalUrl);

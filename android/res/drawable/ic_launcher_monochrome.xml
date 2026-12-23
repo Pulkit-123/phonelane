@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- PKA Studios kit, phonelane/ic_launcher_monochrome.svg -->
+    <group android:scaleX="0.086484" android:scaleY="0.086484" android:translateX="9.720192" android:translateY="9.720192">
+        <path android:pathData="M436,200H588A96,96 0 0 1 684,296V728A96,96 0 0 1 588,824H436A96,96 0 0 1 340,728V296A96,96 0 0 1 436,200Z" android:strokeColor="#000000" android:strokeWidth="52" />
+        <path android:pathData="M434,336H590A38,38 0 0 1 628,374V374A38,38 0 0 1 590,412H434A38,38 0 0 1 396,374V374A38,38 0 0 1 434,336Z" android:fillColor="#000000" />
+        <path android:pathData="M434,564H590A38,38 0 0 1 628,602V602A38,38 0 0 1 590,640H434A38,38 0 0 1 396,602V602A38,38 0 0 1 434,564Z" android:fillColor="#000000" />
+        <path android:pathData="M466,462L512,520L558,462" android:strokeColor="#000000" android:strokeWidth="44" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>

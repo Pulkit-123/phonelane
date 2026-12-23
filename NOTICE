@@ -1,0 +1,8 @@
+The PKA Studios name and logo are not covered by the MIT licence and may not be reused without permission.
+
+Files that contain the logo or the name as branding:
+- android/res/drawable/pka_lockup.xml (logo)
+- android/res/drawable/pka_lockup_dark.xml (logo)
+- fastlane/metadata/android/en-US/images/featureGraphic.png (name)
+
+Everything else, including the PhoneLane app icon, is under the MIT licence (see LICENSE).

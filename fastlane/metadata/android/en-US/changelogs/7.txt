@@ -1,0 +1,4 @@
+New app icon and orange accent in place of blue.
+About is now its own screen, opened from Settings, with a Contact link.
+The laptop page has the new icon and colours.
+System Back on Apps or Settings returns to Laptop on Android 16.

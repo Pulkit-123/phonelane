@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/about_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <ImageButton
+        android:id="@+id/about_back"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="4dp"
+        android:layout_marginTop="4dp"
+        android:contentDescription="@string/back"
+        android:scaleType="center"
+        android:src="@drawable/ic_back" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <ImageView
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_about_icon" />
+
+            <TextView
+                android:id="@+id/about_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:accessibilityHeading="true"
+                android:text="@string/app_name"
+                android:textFontWeight="600"
+                android:textSize="28sp" />
+
+            <TextView
+                android:id="@+id/about_version"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:textFontWeight="400"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/about_what"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:text="@string/about_what"
+                android:textFontWeight="400"
+                android:textSize="16sp" />
+
+            <LinearLayout
+                android:id="@+id/about_update"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minHeight="56dp"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="8dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/update_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/check_updates"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/update_status_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/update_spinner"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="8dp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/about_links"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/source_row"
+                    style="@style/LinkRow"
+                    android:text="@string/about_source" />
+
+                <View
+                    style="@style/RowDivider"
+                    android:tag="divider" />
+
+                <TextView
+                    android:id="@+id/licence_row"
+                    style="@style/LinkRow"
+                    android:text="@string/about_licence" />
+
+                <View
+                    style="@style/RowDivider"
+                    android:tag="divider" />
+
+                <TextView
+                    android:id="@+id/privacy_row"
+                    style="@style/LinkRow"
+                    android:text="@string/about_privacy" />
+
+                <View
+                    style="@style/RowDivider"
+                    android:tag="divider" />
+
+                <TextView
+                    android:id="@+id/donate_row"
+                    style="@style/LinkRow"
+                    android:text="@string/about_donate" />
+
+                <View
+                    style="@style/RowDivider"
+                    android:tag="divider" />
+
+                <TextView
+                    android:id="@+id/contact_row"
+                    style="@style/LinkRow"
+                    android:text="@string/about_contact" />
+
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/about_uninstall"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/about_uninstall"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/link_error"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:accessibilityLiveRegion="polite"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <ImageView
+                android:id="@+id/about_lockup"
+                android:layout_width="120dp"
+                android:layout_height="30dp"
+                android:layout_marginTop="32dp"
+                android:layout_marginBottom="8dp"
+                android:contentDescription="@string/about_by" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

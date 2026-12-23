@@ -125,7 +125,7 @@ The Android app has three tabs in the bottom bar:
 
 - **Laptop:** relay status with **Start**/**Stop**, **Mobile data** (today's usage, **Route laptop sites over mobile data** switch, and a daily limit for laptops that aren't yours, once one is paired), and **Paired laptops**.
 - **Apps:** per-app **Private DNS** and **Mobile-data fallback** over a local VPN, with **All** / **On** filters, search, and a detail sheet for each app showing its monthly mobile and Wi-Fi usage. You can also toggle phone routing from the **Phone routing** Quick Settings tile, and PhoneLane recovers routing after a reboot or notifies you if another VPN takes over.
-- **Settings:** **Private DNS provider** (DoT hostname), **Phone routing usage** (monthly totals, optional monthly mobile data limit in MB, and **How phone routing works & privacy**), **Appearance** (Auto, Light, Sepia, Dark), **About** (version, **Source code**, **Privacy policy**, **Licence**, **Donate**, **Check for updates**, **Report a bug**, and **Quit PhoneLane**).
+- **Settings:** **Private DNS provider** (DoT hostname), **Phone routing usage** (monthly totals, optional monthly mobile data limit in MB, and **How phone routing works & privacy**), **Appearance** (Auto, Light, Sepia, Dark), **About PhoneLane**, **Report a bug**, and **Quit PhoneLane**. About is its own screen: version, **Check for updates**, **Source code**, **Licence**, **Privacy policy**, **Donate** and **Contact**.
 
 ### Sharing one phone
 
@@ -220,7 +220,7 @@ Then run `python3 mac/phonelane.py` (it works on Windows too, despite the folder
 
 ## Status
 
-Version 1.3.1, tested on an emulator. Earlier versions are in daily use on macOS with an Android phone. Not yet tried on a real Windows machine or other phone brands. Bug reports are welcome.
+Version 1.3.2, tested on an emulator. Earlier versions are in daily use on macOS with an Android phone. Not yet tried on a real Windows machine or other phone brands. Bug reports are welcome.
 
 ## Support
 
@@ -228,4 +228,4 @@ Version 1.3.1, tested on an emulator. Earlier versions are in daily use on macOS
 
 ## Licence
 
-[MIT](LICENSE). Not affiliated with Anthropic.
+[MIT](LICENSE). The PKA Studios name and logo are not covered by the MIT licence and may not be reused without permission (see [NOTICE](NOTICE)). Not affiliated with Anthropic.

@@ -64,16 +64,14 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     private TextView providerHintText;
     private TextView themeLabel;
     private Button[] themeButtons;
-    private TextView versionText;
-    private Button checkUpdateBtn;
     private Button reportBugBtn;
-    private TextView updateStatusText;
     private Button quitBtn;
 
     private AppsTabHelper appsTab;
     private LaptopsTabHelper laptopsTab;
     private VpnSettingsHelper vpnSettings;
     private ThemePalette palette;
+    private final BackToFirstTab back = new BackToFirstTab(this, () -> selectTab(TAB_LAPTOP));
     private String selectedTab = TAB_LAPTOP;
     private boolean pendingStartVpnAfterNotif;
     private boolean pendingStartRelayAfterNotif;
@@ -158,12 +156,10 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
             findViewById(R.id.theme_sepia),
             findViewById(R.id.theme_dark)
         };
-        versionText = findViewById(R.id.version_text);
-        checkUpdateBtn = findViewById(R.id.check_update_btn);
         reportBugBtn = findViewById(R.id.report_bug_btn);
         reportBugBtn.setOnClickListener(v -> BugReportDialog.show(this, palette));
-        updateStatusText = findViewById(R.id.update_status_text);
-        AboutCard.bind(this, updateStatusText);
+        findViewById(R.id.about_row).setOnClickListener(
+                v -> startActivity(new Intent(this, AboutActivity.class)));
         quitBtn = findViewById(R.id.quit_btn);
     }
 
@@ -173,11 +169,6 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         navSettings.setOnClickListener(v -> selectTab(TAB_SETTINGS));
         providerInput.setText(VpnState.getProviderHost(this));
         saveProviderBtn.setOnClickListener(v -> onSaveProvider());
-        versionText.setText("Version " + UpdateHelper.installedVersionName(this));
-        checkUpdateBtn.setOnClickListener(v -> UpdateHelper.checkForUpdates(this, updateStatusText, checkUpdateBtn));
-        if (UpdateHelper.installedByStore(this)) { // a GitHub APK could not install over the store's signature
-            checkUpdateBtn.setVisibility(View.GONE);
-        }
         quitBtn.setOnClickListener(v -> onQuitApp());
 
         ThemeMode[] modes = {ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.SEPIA, ThemeMode.DARK};
@@ -198,6 +189,7 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         tabApps.setVisibility(TAB_APPS.equals(selectedTab) ? View.VISIBLE : View.GONE);
         tabSettings.setVisibility(TAB_SETTINGS.equals(selectedTab) ? View.VISIBLE : View.GONE);
         styleBottomBar();
+        back.setActive(!TAB_LAPTOP.equals(selectedTab));
         if (TAB_APPS.equals(selectedTab)) {
             appsTab.refreshStatus();
             appsTab.refreshListAndCounts();
@@ -401,7 +393,7 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         float cardRadius = dp(16);
         cardProvider.setBackground(ThemePalette.roundedRect(palette.surface, cardRadius));
         cardAppearance.setBackground(ThemePalette.roundedRect(palette.surface, cardRadius));
-        cardAbout.setBackground(ThemePalette.roundedRect(palette.surface, cardRadius));
+        AboutActivity.styleRows(this, cardAbout, palette);
 
         appTitle.setTextColor(palette.text);
         laptopsTab.applyTheme(palette);
@@ -414,22 +406,16 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
                 palette.surfaceSub, palette.border, palette.accentText, dp(8), dp(1), dp(2)));
         saveProviderBtn.setBackground(ThemePalette.focusableRect(
                 palette.surface, palette.border, palette.accentText, dp(12), dp(1), dp(2)));
-        saveProviderBtn.setTextColor(palette.accentText);
+        saveProviderBtn.setTextColor(palette.text);
         if (providerErrorShown) {
             providerHintText.setTextColor(palette.errorText);
         } else {
             updateProviderHint(VpnState.getProviderHost(this));
         }
         themeLabel.setTextColor(palette.text);
-        versionText.setTextColor(palette.muted);
-        AboutCard.applyTheme(this, palette);
-        checkUpdateBtn.setBackground(ThemePalette.focusableRect(
-                palette.surface, palette.border, palette.accentText, dp(12), dp(1), dp(2)));
-        checkUpdateBtn.setTextColor(palette.accentText);
         reportBugBtn.setBackground(ThemePalette.focusableRect(
                 palette.surface, palette.border, palette.accentText, dp(12), dp(1), dp(2)));
-        reportBugBtn.setTextColor(palette.accentText);
-        updateStatusText.setTextColor(palette.muted);
+        reportBugBtn.setTextColor(palette.text);
         quitBtn.setBackground(ThemePalette.focusableRect(
                 palette.surface, palette.errorText, palette.errorText, dp(12), dp(1), dp(3)));
         quitBtn.setTextColor(palette.errorText);

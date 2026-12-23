@@ -327,7 +327,7 @@ public final class ProxyService extends Service {
         int connectedCount = AppState.getConfig().getConnectedCount(System.currentTimeMillis());
         String title = UiFormat.notificationTitle(routingOn, connectedCount);
         String text = UiFormat.notificationBody(routingOn, AppState.getConfig().getTotalBytesToday());
-        int accent = routingOn ? (connectedCount > 0 ? 0xFF188038 : 0xFF1557B0) : 0xFF5F6368;
+        int accent = routingOn ? (connectedCount > 0 ? 0xFF188038 : 0xFFB23C17) : 0xFF5F6368;
         return new NotifSpec(title, text, accent);
     }
 

@@ -583,20 +583,13 @@
                         android:textFontWeight="400"
                         android:textSize="14sp" />
 
-                    <Button
+                    <TextView
                         android:id="@+id/vpn_privacy_info_btn"
-                        style="?android:attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        style="@style/LinkRow"
                         android:layout_marginTop="8dp"
-                        android:minHeight="48dp"
                         android:paddingStart="0dp"
-                        android:paddingEnd="12dp"
-                        android:stateListAnimator="@null"
-                        android:text="@string/vpn_privacy_info"
-                        android:textAllCaps="false"
-                        android:textFontWeight="600"
-                        android:textSize="14sp" />
+                        android:paddingEnd="0dp"
+                        android:text="@string/vpn_privacy_info" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -688,161 +681,43 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                    android:orientation="vertical">
 
                     <TextView
-                        android:id="@+id/about_title"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="About"
-                        android:textFontWeight="600"
-                        android:textSize="16sp" />
-
-                    <TextView
-                        android:id="@+id/version_text"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:textFontWeight="400"
-                        android:textSize="14sp" />
-
-                    <!-- PKA Studios logo goes here: add res/drawable/pka_logo and an ImageView above this line.
-                         For the Android 12+ launch screen, also add res/drawable/pka_branding (200x80dp) and
-                         res/values-v31/styles.xml with a theme (parent Theme.DeviceDefault.Light.NoActionBar)
-                         setting android:windowSplashScreenBrandingImage; give AndroidManifest.xml that theme,
-                         with a plain twin in res/values for Android 10 and 11. No second splash screen. -->
-                    <TextView
-                        android:id="@+id/about_by_text"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/about_by"
-                        android:textFontWeight="400"
-                        android:textSize="14sp" />
-
-                    <Button
-                        android:id="@+id/source_btn"
-                        style="?android:attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:minHeight="48dp"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:stateListAnimator="@null"
-                        android:text="Source code"
-                        android:textAllCaps="false"
-                        android:textFontWeight="600"
-                        android:textSize="14sp" />
-
-                    <Button
-                        android:id="@+id/privacy_btn"
-                        style="?android:attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:minHeight="48dp"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:stateListAnimator="@null"
-                        android:text="Privacy policy"
-                        android:textAllCaps="false"
-                        android:textFontWeight="600"
-                        android:textSize="14sp" />
-
-                    <Button
-                        android:id="@+id/licence_btn"
-                        style="?android:attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:minHeight="48dp"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:stateListAnimator="@null"
-                        android:text="Licence"
-                        android:textAllCaps="false"
-                        android:textFontWeight="600"
-                        android:textSize="14sp" />
-
-                    <Button
-                        android:id="@+id/donate_btn"
-                        style="?android:attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:minHeight="48dp"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:stateListAnimator="@null"
-                        android:text="Donate"
-                        android:textAllCaps="false"
-                        android:textFontWeight="600"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        android:id="@+id/uninstall_text"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/about_uninstall"
-                        android:textFontWeight="400"
-                        android:textSize="14sp" />
-
-                    <Button
-                        android:id="@+id/check_update_btn"
-                        style="?android:attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:minHeight="48dp"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:stateListAnimator="@null"
-                        android:text="@string/check_updates"
-                        android:textAllCaps="false"
-                        android:textFontWeight="600"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        android:id="@+id/update_status_text"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:textFontWeight="400"
-                        android:textSize="14sp" />
-
-                    <Button
-                        android:id="@+id/report_bug_btn"
-                        style="?android:attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:minHeight="48dp"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:stateListAnimator="@null"
-                        android:text="Report a bug"
-                        android:textAllCaps="false"
-                        android:textFontWeight="600"
-                        android:textSize="14sp" />
-
-                    <Button
-                        android:id="@+id/quit_btn"
-                        style="?android:attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:minHeight="48dp"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:stateListAnimator="@null"
-                        android:text="@string/quit_app"
-                        android:textAllCaps="false"
-                        android:textFontWeight="600"
-                        android:textSize="14sp" />
+                        android:id="@+id/about_row"
+                        style="@style/LinkRow"
+                        android:text="@string/about_row" />
                 </LinearLayout>
+
+                <Button
+                    android:id="@+id/report_bug_btn"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:minHeight="48dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:stateListAnimator="@null"
+                    android:text="Report a bug"
+                    android:textAllCaps="false"
+                    android:textFontWeight="600"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/quit_btn"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="48dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/quit_app"
+                    android:textAllCaps="false"
+                    android:textFontWeight="600"
+                    android:textSize="14sp" />
             </LinearLayout>
         </ScrollView>
     </FrameLayout>

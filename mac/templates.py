@@ -21,13 +21,14 @@ from web_theme import (
 
 __all__ = ["render_control_page", "render_pair_page"]
 
-# The app's launcher icon (ic_launcher_foreground.xml), cropped to the part a launcher shows.
+# The app's launcher icon (PKA Studios kit, phonelane/ic_launcher.svg).
 FAVICON = "data:image/svg+xml," + urllib.parse.quote(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72">'
-    '<rect x="18" y="18" width="72" height="72" rx="16" fill="#1557B0"/>'
-    '<path fill="#fff" d="M42,26h24c2.2,0 4,1.8 4,4v48c0,2.2 -1.8,4 -4,4H42c-2.2,0 -4,-1.8 -4,-4V30'
-    'c0,-2.2 1.8,-4 4,-4zM43,34v38h22V34H43z"/>'
-    '<path fill="#fff" d="M54,40l9,10h-5.5v14h-7V50H45l9,-10z"/></svg>')
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
+    '<rect width="1024" height="1024" rx="230" fill="#12100F"/>'
+    '<rect x="340" y="200" width="344" height="624" rx="96" fill="none" stroke="#F5F1EA" stroke-width="52"/>'
+    '<rect x="396" y="336" width="232" height="76" rx="38" fill="#5C574F"/>'
+    '<rect x="396" y="564" width="232" height="76" rx="38" fill="#E4572E"/>'
+    '<path d="M466 462 L512 520 L558 462" stroke="#F5F1EA" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>')
 
 
 def _stopped_message(is_windows: bool | None = None) -> str:
@@ -198,7 +199,7 @@ def render_control_page(
         f"{middle_cards}"
         f"{secondary_cards}"
         "  </main>\n"
-        '  <footer class="page-footer muted">by PKA Studios. <a href="https://github.com/sponsors/Pulkit-123" target="_blank" rel="noopener">Donate</a></footer>\n'
+        '  <footer class="page-footer muted">Made by PKA Studios. <a href="https://github.com/sponsors/Pulkit-123" target="_blank" rel="noopener">Donate</a></footer>\n'
         f"<script>\nconst CSRF = {csrf_token!r};\nconst STOPPED_MESSAGE = {stopped_js};\n"
         f"{THEME_BIND_SCRIPT}\n{script}\n{REPORT_SCRIPT_BODY}\n{UPDATE_SCRIPT}\n</script>\n"
         "</body>\n</html>\n"

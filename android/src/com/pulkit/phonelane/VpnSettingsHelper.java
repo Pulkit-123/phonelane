@@ -1,6 +1,7 @@
 package com.pulkit.phonelane;
 
 import android.app.Activity;
+import android.content.res.ColorStateList;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -18,7 +19,7 @@ final class VpnSettingsHelper {
     private EditText limitInput;
     private Button saveLimitBtn;
     private TextView limitHintText;
-    private Button privacyInfoBtn;
+    private TextView privacyInfoBtn;
     private ThemePalette palette;
     private boolean limitErrorShown;
 
@@ -54,11 +55,12 @@ final class VpnSettingsHelper {
                 p.surfaceSub, p.border, p.accentText, dp(8), dp(1), dp(2)));
         saveLimitBtn.setBackground(ThemePalette.focusableRect(
                 p.surface, p.border, p.accentText, dp(12), dp(1), dp(2)));
-        saveLimitBtn.setTextColor(p.accentText);
+        saveLimitBtn.setTextColor(p.text);
         limitHintText.setTextColor(limitErrorShown ? p.errorText : p.muted);
         privacyInfoBtn.setBackground(ThemePalette.focusableRect(
                 p.surface, 0, p.accentText, dp(8), 0, dp(2)));
-        privacyInfoBtn.setTextColor(p.accentText);
+        privacyInfoBtn.setTextColor(p.text);
+        privacyInfoBtn.setCompoundDrawableTintList(ColorStateList.valueOf(p.muted));
     }
 
     void refresh() {

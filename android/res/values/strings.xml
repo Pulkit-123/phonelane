@@ -33,6 +33,14 @@
     <string name="laptop_help">On this phone alone, the Apps tab sends the apps you choose over mobile data.\n\nTo use a Mac or Windows laptop too, open this address on the laptop and download the laptop part:</string>
     <string name="laptop_download_url" translatable="false">https://github.com/Pulkit-123/phonelane/releases/latest</string>
     <string name="send_link">Send link to my laptop</string>
-    <string name="about_by" translatable="false">by PKA Studios</string>
+    <string name="about_by" translatable="false">Made by PKA Studios</string>
+    <string name="about_row">About PhoneLane</string>
+    <string name="about_source">Source code</string>
+    <string name="about_licence">Licence</string>
+    <string name="about_privacy">Privacy policy</string>
+    <string name="about_donate">Donate</string>
+    <string name="about_contact">Contact</string>
+    <string name="back">Back</string>
+    <string name="about_what">Keep chosen apps working when a Wi-Fi network blocks them</string>
     <string name="about_uninstall">Uninstalling PhoneLane also removes its VPN setup from Android.</string>
 </resources>

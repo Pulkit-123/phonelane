@@ -42,6 +42,7 @@ public final class CoreTestRunner {
         testThemeAndFormatting();
         testReleaseChecker();
         MultiLaptopTests.runAll();
+        BugReportTests.runAll();
         VpnCoreTests.runAll();
         DotClientTests.runAll();
         EarlyRetryTests.runAll();

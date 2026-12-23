@@ -3,3 +3,4 @@ Private DNS names are checked before saving.
 Pairing, errors and Quit are easier to follow on the laptop page.
 Fixes for dropped and half-closed connections.
 Removing a laptop asks first. Large text and the keyboard no longer hide the app list.
+New: Report a bug, with details removed before you share.

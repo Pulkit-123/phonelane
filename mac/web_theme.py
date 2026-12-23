@@ -170,6 +170,9 @@ CONTROL_STYLE = THEME_CSS + """
   #toggleBtn.off, .off { background: var(--btn-off-bg); color: var(--btn-off-text); border: 1px solid var(--btn-off-border); }
   #toggleBtn:disabled { opacity: 0.6; cursor: not-allowed; }
   button.secondary { font-size: 14px; font-weight: 600; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--btn-sec-border); background: var(--btn-sec-bg); color: var(--btn-sec-text); cursor: pointer; }
+  textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px; margin-top: 4px; border-radius: 8px; border: 1px solid var(--control-border); background: var(--surface); color: inherit; }
+  .report-preview { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+  #reportCard a { color: var(--accent); }
   button.secondary:disabled { opacity: 0.55; cursor: not-allowed; }
   .notice { background: var(--notice-bg); border: 1px solid var(--notice-border); color: var(--notice-text); padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; display: none; font-size: 14px; overflow-wrap: anywhere; }
   .notice.error { background: var(--state-err-bg); border-color: var(--err); color: var(--state-err-text); }

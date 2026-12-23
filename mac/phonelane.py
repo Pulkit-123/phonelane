@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import platform
 import contextlib
 import hmac
 import json
@@ -22,7 +23,9 @@ from pathlib import Path
 from typing import Any
 
 import phone_client
+import bug_report
 import platform_support
+import updater
 from controller import DEFAULT_PORT, PhoneLaneController
 from pacing import PollPacer
 from phone_client import compute_pair_hmac
@@ -327,6 +330,8 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
 
     def _dispatch_local_post(self, ctrl: PhoneLaneController, path: str, body: dict[str, Any]) -> dict[str, Any] | None:
+        if path in ("/api/report/preview", "/api/report/send"):
+            return self._handle_report_post(ctrl, path, body)
         if path == "/api/on":
             ctrl.turn_on(bool(body.get("browser_proxy", False)))
             return {"ok": True}
@@ -376,6 +381,15 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             ctrl.traffic.clear_log()
             return {"ok": True}
         return None
+
+    @staticmethod
+    def _handle_report_post(ctrl: PhoneLaneController, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        report_id = _opt_str(body, "id") or bug_report.new_id()
+        report = bug_report.build(report_id, updater.VERSION, f"{platform.system()} {platform.release()}",
+                                  _req_str(body, "note"), ctrl.get_status_snapshot())
+        if path == "/api/report/send":
+            bug_report.send(report)
+        return {"ok": True, "report": report, "can_send": bool(bug_report.ENDPOINT)}
 
     @staticmethod
     def _handle_limits_post(ctrl: PhoneLaneController, body: dict[str, Any]) -> dict[str, Any]:

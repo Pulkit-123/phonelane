@@ -11,6 +11,8 @@ For your laptop:
 
 No account, no sign-up, no PhoneLane server, no ads. Free and open source (MIT).
 
+A "Report a bug" button shows you an anonymised report before you share it. Nothing is sent on its own.
+
 Good to know:
 * Mobile data may cost money.
 * The app uses Android's VPN service locally, so it cannot run alongside another VPN.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 
+import bug_report
 import platform_support
 from control_script import CONTROL_SCRIPT_BODY
 from updater import VERSION
@@ -114,6 +115,20 @@ def _render_secondary_details() -> str:
         '        <button id="saveDailyLimitBtn" class="secondary" type="button">Save</button>\n'
         "      </div>\n"
         '      <p id="dailyLimitError" class="field-error" role="alert"></p>\n'
+        "    </div>\n"
+        "  </details>\n"
+        '  <details id="reportCard" class="card">\n'
+        "    <summary>Report a bug</summary>\n"
+        '    <div class="details-body">\n'
+        '      <label class="field-label" for="reportNote">What went wrong?</label>\n'
+        '      <textarea id="reportNote" rows="4" maxlength="2000"></textarea>\n'
+        '      <p class="muted">Only the text below is sent. Addresses, links, emails and keys are removed, '
+        "and no site names, laptop names or history are included. Check your note for people's names.</p>\n"
+        '      <pre id="reportPreview" class="report-preview" aria-label="What will be sent"></pre>\n'
+        '      <div class="action-row"><button id="reportSendBtn" class="secondary" type="button" hidden>Send report</button>'
+        '<button id="reportCopyBtn" class="secondary" type="button">Copy report</button>'
+        f'<a href="{bug_report.ISSUES_URL}" target="_blank" rel="noopener">Open a GitHub issue</a></div>\n'
+        '      <p id="reportStatus" class="muted" role="status"></p>\n'
         "    </div>\n"
         "  </details>\n"
         '  <details id="logsCard" class="card">\n'

@@ -1,6 +1,6 @@
 # PhoneLane privacy
 
-PhoneLane has no account, no server of its own, no ads and no analytics. The developer receives nothing.
+PhoneLane has no account, no ads and no analytics. Nothing reaches the developer unless you send a bug report yourself.
 
 **Stored on your phone only:** your settings, the laptops you paired (name and pairing key), data usage counts per app and per laptop, and the apps you switched on. Android backup is turned off for the app.
 
@@ -10,6 +10,12 @@ PhoneLane has no account, no server of its own, no ads and no analytics. The dev
 - Private DNS: for the apps you choose, DNS lookups go to the provider you entered. Its privacy policy applies. Nothing is preset.
 - Mobile-data fallback: for apps with it on, PhoneLane makes test TLS connections, with no app data, to sites those apps open.
 - Check for updates: only when you tap it, the app asks GitHub for the latest release. The button is hidden when F-Droid installed the app.
+
+**Bug reports** (only when you choose **Report a bug**)
+
+You see the whole report before it goes anywhere. It holds: what you typed, a random report number with the date and time, the PhoneLane version, the system version (and on Android the phone's make and model), which features are on, how many laptops and apps are set up, and the last error. Links, addresses, emails, host names, long codes and phone numbers are removed from the text. It cannot recognise people's names, so check your note. No site names, app list, laptop names, history or screenshots are included.
+
+This version cannot send reports by itself: you copy the report, and if you post it as a GitHub issue it is public. If direct sending is added later, a report will go only when you press **Send report**, through a relay into the developer's private GitHub repository. Like any server, the relay sees your IP address.
 
 **What PhoneLane can see:** host names, addresses and byte counts. It cannot read HTTPS contents. Plain `http://` traffic is not encrypted, so it passes through PhoneLane readable.
 

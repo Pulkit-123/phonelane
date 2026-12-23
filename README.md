@@ -144,6 +144,10 @@ The first request after a quiet spell can take a moment longer.
 
 Relaying while Claude is busy cost roughly 4 to 5 percent battery an hour in one measurement on one phone. Keeping the phone plugged in, using 4G instead of 5G (usually draws less, unmeasured), shorter chats, and tapping **Stop** when unused help.
 
+## Reporting a bug
+
+Use **Report a bug** (app: **Settings**; laptop page: its own card). You see exactly what the report contains, with addresses, links and emails removed, then copy it into a [GitHub issue](https://github.com/Pulkit-123/phonelane/issues). Issues are public. See [PRIVACY.md](PRIVACY.md).
+
 ## Updating
 
 Both the laptop control page (under **Pairing QR & controls**) and the Android app (**Settings** tab) have a **Check for updates** button. Updates are only checked when you click it.

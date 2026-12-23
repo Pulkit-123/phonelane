@@ -460,6 +460,31 @@ document.getElementById('addHostForm').addEventListener('submit', async (ev) => 
   await refresh();
 });
 
+let reportId = null, reportTimer = null;
+async function reportCall(path) {
+  const data = await postJson(path, { note: document.getElementById('reportNote').value, id: reportId }, 'reportStatus');
+  if (!data) return null;
+  reportId = data.report.id;
+  document.getElementById('reportPreview').textContent = JSON.stringify(data.report, null, 2);
+  document.getElementById('reportSendBtn').hidden = !data.can_send;
+  if (!data.can_send) setMsg('reportStatus', 'PhoneLane cannot send reports yet. Copy the report and paste it into a GitHub issue. Issues there are public.');
+  return data;
+}
+document.getElementById('reportCard').addEventListener('toggle', (e) => { if (e.target.open) reportCall('/api/report/preview'); });
+document.getElementById('reportNote').addEventListener('input', () => {
+  clearTimeout(reportTimer);
+  reportTimer = setTimeout(() => reportCall('/api/report/preview'), 400);
+});
+document.getElementById('reportCopyBtn').addEventListener('click', async () => {
+  if (!await reportCall('/api/report/preview')) return;
+  try {
+    await navigator.clipboard.writeText(document.getElementById('reportPreview').textContent);
+    setMsg('reportStatus', 'Copied. Paste it into a GitHub issue. Issues there are public.');
+  } catch (_) { setMsg('reportStatus', 'Could not copy. Select the text above and copy it.'); }
+});
+document.getElementById('reportSendBtn').addEventListener('click', async () => {
+  if (await reportCall('/api/report/send')) setMsg('reportStatus', 'Sent.');
+});
 document.getElementById('clearLogBtn').addEventListener('click', async () => {
   if (await postJson('/api/log/clear', {}, 'sitesError')) await refresh();
 });

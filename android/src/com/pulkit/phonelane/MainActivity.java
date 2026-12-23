@@ -66,6 +66,7 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     private Button[] themeButtons;
     private TextView versionText;
     private Button checkUpdateBtn;
+    private Button reportBugBtn;
     private TextView updateStatusText;
     private Button quitBtn;
 
@@ -159,6 +160,8 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         };
         versionText = findViewById(R.id.version_text);
         checkUpdateBtn = findViewById(R.id.check_update_btn);
+        reportBugBtn = findViewById(R.id.report_bug_btn);
+        reportBugBtn.setOnClickListener(v -> BugReportDialog.show(this, palette));
         updateStatusText = findViewById(R.id.update_status_text);
         quitBtn = findViewById(R.id.quit_btn);
     }
@@ -421,6 +424,9 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         checkUpdateBtn.setBackground(ThemePalette.focusableRect(
                 palette.surface, palette.border, palette.accentText, dp(12), dp(1), dp(2)));
         checkUpdateBtn.setTextColor(palette.accentText);
+        reportBugBtn.setBackground(ThemePalette.focusableRect(
+                palette.surface, palette.border, palette.accentText, dp(12), dp(1), dp(2)));
+        reportBugBtn.setTextColor(palette.accentText);
         updateStatusText.setTextColor(palette.muted);
         quitBtn.setBackground(ThemePalette.focusableRect(
                 palette.surface, palette.errorText, palette.errorText, dp(12), dp(1), dp(3)));

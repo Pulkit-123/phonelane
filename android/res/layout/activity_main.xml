@@ -682,6 +682,21 @@
                         android:textSize="14sp" />
 
                     <Button
+                        android:id="@+id/report_bug_btn"
+                        style="?android:attr/borderlessButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="48dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:stateListAnimator="@null"
+                        android:text="Report a bug"
+                        android:textAllCaps="false"
+                        android:textFontWeight="600"
+                        android:textSize="14sp" />
+
+                    <Button
                         android:id="@+id/quit_btn"
                         style="?android:attr/borderlessButtonStyle"
                         android:layout_width="wrap_content"

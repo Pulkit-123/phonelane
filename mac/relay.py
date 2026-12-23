@@ -41,6 +41,7 @@ class RelayPolicyHooks:
     direct_connector: Callable[[tuple[str, int], float], socket.socket] = socket.create_connection
     direct_prober: Callable[[str, int], tuple[bool, str]] = probe_direct_tls
     sync_probe: bool = False
+    on_refused: Callable[[str], None] = lambda host: None
 
 
 def _parse_int_port(port_str: str) -> int | None:
@@ -261,7 +262,30 @@ def _handle_connect(
         if phone_conn is not None:
             _finish_phone_connect(client, phone_conn, rest, _make_byte_counter(policy_hooks, decision.track_host))
             return
+        if _refuse_if_wifi_blocked(client, hp, phone, policy_hooks):
+            return
     _handle_connect_direct_first(client, target_str, hp, rest, phone, decision, policy_hooks)
+
+
+def _refuse_if_wifi_blocked(
+    client: socket.socket, hp: tuple[str, int], phone: RelayTarget, hooks: RelayPolicyHooks
+) -> bool:
+    """The phone did not answer for a phone-routed host. If Wi-Fi cannot reach it either, say both.
+
+    Without this the person only sees the network's certificate error. Where Wi-Fi works, we fall back as before.
+    """
+    host, port = hp
+    if port != 443 or not (phone.active and phone.phone_ip and phone.cert_fp):
+        return False
+    if hooks.direct_prober(host, port)[0]:
+        return False
+    hooks.on_refused(host)
+    _send_http_error(
+        client, 502, "PhoneLane: phone unreachable and Wi-Fi blocked",
+        f"PhoneLane could not reach your phone, and this Wi-Fi does not let {host} through. "
+        "Check that PhoneLane is started on your phone and both are on the same network.\n",
+    )
+    return True
 
 
 def _handle_connect_unfiltered(

@@ -56,6 +56,7 @@ class PhoneLaneController:
         self.boot_id = secrets.token_urlsafe(12)
         self.lock = threading.Lock()
         self._tick_lock = threading.Lock()
+        self.refused_host = ""  # last site refused while the phone was away
         self.last_ok_time: float | None = None
         self.last_tick_time: float | None = None
         self.qr_png_bytes: bytes | None = None
@@ -120,7 +121,16 @@ class PhoneLaneController:
         return self.direct_prober(host, port)
 
     def get_relay_policy_hooks(self, sync_probe: bool = False) -> RelayPolicyHooks:
-        return self.traffic.make_relay_hooks(direct_prober=self._probe_direct, sync_probe=sync_probe)
+        hooks = self.traffic.make_relay_hooks(direct_prober=self._probe_direct, sync_probe=sync_probe)
+        hooks.on_refused = self._note_refused
+        return hooks
+
+    def _note_refused(self, host: str) -> None:
+        with self.lock:
+            repeat = self.refused_host == host
+            self.refused_host = host
+        if not repeat:  # Claude retries; one log line is enough
+            self.event_log.record("refused", host)
 
     def _phone_conn_fields_locked(self) -> tuple[str, int, str, str]:
         return str(self.state.get("phone_ip", "")), int(self.state.get("proxy_port", 8765)), str(self.state.get("cert_fp", "")), self.token
@@ -280,7 +290,10 @@ class PhoneLaneController:
             browser_proxy = bool(self.state.get("browser_proxy", False))
             msg = str(self.state.get("auto_restored_msg", ""))
         phone_status, refused_reason, laptop_bytes, laptop_limit = self._query_phone_status(phone_ip, proxy_port, token, cert_fp)
+        if phone_status.get("ok"):
+            self.refused_host = ""
         return {
+            "refused_host": self.refused_host,
             "active": active, "wanted_on": wanted_on, "browser_proxy": browser_proxy,
             "phone_ip": phone_ip, "proxy_port": proxy_port, "relay_port": self.relay_port,
             "paired": bool(phone_ip), "auto_restored_msg": msg, "phone_status": phone_status,

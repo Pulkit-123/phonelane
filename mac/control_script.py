@@ -12,7 +12,7 @@ let refreshTimer = null;
 let lastStatus = null;
 let lastRemoved = null;
 const expandedGroups = new Set();
-const EVENT_LABELS = { 'campus blocked': 'site blocked', 'campus back': 'site works on Wi-Fi' };
+const EVENT_LABELS = { 'campus blocked': 'site blocked', 'campus back': 'site works on Wi-Fi', 'refused': 'refused: phone unreachable, Wi-Fi blocked' };
 
 function formatBytes(n) {
   const val = Number(n) || 0;
@@ -314,6 +314,9 @@ async function refresh() {
     document.getElementById('phoneStatus').textContent = ps && ps.error === 'Not paired yet'
       ? 'Not paired yet.'
       : 'Phone not reachable. Check that PhoneLane is started on your phone and both are on the same network.';
+    if (data.refused_host) {
+      document.getElementById('phoneStatus').textContent = `Phone not reachable, and this Wi-Fi blocks ${data.refused_host}, so PhoneLane refused it. Check that PhoneLane is started on your phone and both are on the same network.`;
+    }
   }
   updateUsageViews(data);
 }

@@ -95,10 +95,24 @@ public final class ProxyConfig {
         return LaptopStore.addOrUpdate(laptops, ip, port, token, name);
     }
 
+    /** Data used today by laptops removed since midnight, so removing one does not shrink the total. */
+    private long removedBytesToday;
+
+    public synchronized long getRemovedBytesToday() {
+        checkDayRollover();
+        return removedBytesToday;
+    }
+
+    public synchronized void setRemovedBytesToday(long bytes) {
+        removedBytesToday = Math.max(0L, bytes);
+    }
+
     public synchronized boolean removeLaptop(String laptopId) {
+        checkDayRollover();
         for (PairedLaptop item : laptops) {
             if (item.getId().equals(laptopId)) {
                 laptops.remove(item);
+                removedBytesToday += item.getBytesToday();
                 Consumer<String> listener = this.laptopRevokeListener;
                 if (listener != null) {
                     listener.accept(laptopId);
@@ -157,6 +171,9 @@ public final class ProxyConfig {
     public synchronized String checkDayRollover() {
         String today = dayKeySupplier.get();
         String updated = LaptopStore.rolloverDayIfNeeded(laptops, currentDayKey, today);
+        if (!updated.equals(currentDayKey)) {
+            removedBytesToday = 0L;
+        }
         this.currentDayKey = updated;
         return updated;
     }
@@ -246,7 +263,7 @@ public final class ProxyConfig {
 
     public long getTotalBytesToday() {
         checkDayRollover();
-        long total = 0L;
+        long total = removedBytesToday;
         for (PairedLaptop laptop : laptops) {
             total += laptop.getBytesToday();
         }

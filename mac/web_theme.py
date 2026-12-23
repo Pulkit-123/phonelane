@@ -150,6 +150,8 @@ CONTROL_STYLE = THEME_CSS + """
   p { margin: 0 0 12px 0; overflow-wrap: anywhere; }
   p:last-child { margin-bottom: 0; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button:not(:disabled):hover, .btn:hover { filter: brightness(0.93); }
+  button:not(:disabled):active, .btn:active { filter: brightness(0.84); }
   .header-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
   .header-bar h1 { margin: 0; font-size: 28px; line-height: 1.2; }
   .theme-picker { display: inline-flex; flex-wrap: wrap; gap: 4px; background: var(--surface-sub); border: 1px solid var(--control-border); border-radius: 8px; padding: 4px; }
@@ -266,6 +268,8 @@ def render_pair_page(mac_ip: str, port: int, laptop_name: str = "") -> str:
   *, *::before, *::after {{ box-sizing: border-box; }}
   body {{ font-family: -apple-system, system-ui, sans-serif; font-size: 16px; font-weight: 400; line-height: 1.5; margin: 0; padding: 24px 16px; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--text); }}
   :focus-visible {{ outline: 3px solid var(--accent); outline-offset: 2px; }}
+  button:not(:disabled):hover, .btn:hover {{ filter: brightness(0.93); }}
+  button:not(:disabled):active, .btn:active {{ filter: brightness(0.84); }}
   .pair-card {{ width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }}
   h1 {{ margin: 0 0 8px 0; font-size: 28px; font-weight: 600; line-height: 1.2; }}
   .pair-next {{ margin: 0 0 24px 0; font-size: 16px; color: var(--muted); overflow-wrap: anywhere; }}

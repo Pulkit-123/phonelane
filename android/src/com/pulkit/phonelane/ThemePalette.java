@@ -211,6 +211,18 @@ public final class ThemePalette {
         return d;
     }
 
+    /** The fill while held down: a step towards black on light colours and towards white on dark ones. */
+    private static int pressedFill(int fill) {
+        int r = (fill >> 16) & 0xFF;
+        int g = (fill >> 8) & 0xFF;
+        int b = fill & 0xFF;
+        int to = (r * 299 + g * 587 + b * 114) / 1000 > 127 ? 0 : 255;
+        r += (to - r) * 18 / 100;
+        g += (to - g) * 18 / 100;
+        b += (to - b) * 18 / 100;
+        return (Math.max(fill >>> 24, 0x40) << 24) | (r << 16) | (g << 8) | b;
+    }
+
     public static StateListDrawable focusableRect(
             int fillColor,
             int borderColor,
@@ -219,6 +231,12 @@ public final class ThemePalette {
             int borderWidthPx,
             int focusWidthPx) {
         StateListDrawable sld = new StateListDrawable();
+        int pressed = pressedFill(fillColor);
+        sld.addState(
+                new int[] {android.R.attr.state_pressed},
+                borderWidthPx > 0
+                        ? strokedRect(pressed, borderColor, radiusPx, borderWidthPx)
+                        : roundedRect(pressed, radiusPx));
         sld.addState(
                 new int[] {android.R.attr.state_focused},
                 strokedRect(fillColor, focusColor, radiusPx, focusWidthPx));

@@ -19,6 +19,7 @@ public final class AppState {
     private static final String KEY_LAPTOPS_JSON = "paired_laptops_json";
     private static final String KEY_FRIEND_LIMIT_MB = "friend_limit_mb";
     private static final String KEY_USAGE_DATE = "usage_date";
+    private static final String KEY_REMOVED_BYTES = "removed_bytes_today";
     private static final String KEY_ROUTING_ON = "routing_on";
     private static final String KEY_THEME = "theme_mode";
 
@@ -78,6 +79,7 @@ public final class AppState {
 
         long friendLimitMb = prefs.getLong(KEY_FRIEND_LIMIT_MB, LaptopStore.DEFAULT_FRIEND_LIMIT_MB);
         CONFIG.setLaptops(laptops);
+        CONFIG.setRemovedBytesToday(today.equals(savedDate) ? prefs.getLong(KEY_REMOVED_BYTES, 0L) : 0L);
         CONFIG.setFriendLimitMb(friendLimitMb);
         CONFIG.setRoutingOn(prefs.getBoolean(KEY_ROUTING_ON, true));
         themeMode = ThemeMode.fromKey(prefs.getString(KEY_THEME, ThemeMode.SYSTEM.key()));
@@ -146,6 +148,7 @@ public final class AppState {
         prefs.edit()
                 .putString(KEY_LAPTOPS_JSON, LaptopStore.toJson(CONFIG.getLaptops()))
                 .putString(KEY_USAGE_DATE, dayKey)
+                .putLong(KEY_REMOVED_BYTES, CONFIG.getRemovedBytesToday())
                 .apply();
     }
 }

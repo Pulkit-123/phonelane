@@ -450,7 +450,8 @@ final class AppsTabHelper {
             vh.icon.setImageDrawable(app.icon);
             vh.name.setText(app.label);
             if (palette != null) {
-                row.setBackground(ThemePalette.roundedRect(palette.surface, dp(12)));
+                row.setBackground(ThemePalette.focusableRect(
+                        palette.surface, 0, palette.accentText, dp(12), 0, dp(2)));
                 vh.name.setTextColor(palette.text);
                 styleBadge(vh.dnsBadge);
                 styleBadge(vh.dataBadge);

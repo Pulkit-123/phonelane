@@ -93,6 +93,13 @@ final class MultiLaptopTests {
     private static void testPerLaptopAuthSourceIpAndRemovalRevokesTunnels() throws Exception {
         CoreTestRunner.FakeBackend backend =
                 new CoreTestRunner.FakeBackend(InetAddress.getByName("127.0.0.1"));
+        ProxyConfig totals = new ProxyConfig(0);
+        PairedLaptop gone = new PairedLaptop("id-x", "192.0.2.9", 8766, "tok-x-12345", "Gone", false);
+        gone.addBytesToday(500L);
+        totals.setLaptops(List.of(gone));
+        CoreTestRunner.assertTrue(totals.removeLaptop("id-x"), "removed");
+        CoreTestRunner.assertEquals(500L, totals.getTotalBytesToday(), "total keeps removed laptop's data");
+
         ProxyConfig config = new ProxyConfig(0);
         PairedLaptop owner = new PairedLaptop("id-a", "127.0.0.1", 8766, "tok-a-12345", "OwnerMac", true);
         PairedLaptop remote = new PairedLaptop("id-b", "192.0.2.20", 8766, "tok-b-12345", "OtherMac", false);

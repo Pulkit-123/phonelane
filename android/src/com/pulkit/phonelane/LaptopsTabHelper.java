@@ -150,11 +150,13 @@ final class LaptopsTabHelper {
 
                         @Override
                         public void onRemoveLaptop(String laptopId) {
-                            AppState.removeLaptop(activity, laptopId);
-                            pairStatusText.setText("Laptop removed and disconnected.");
-                            lastRenderKey = "";
-                            notifyServiceIfRunning();
-                            host.refreshUi();
+                            LaptopRowHelper.showRemoveConfirmDialog(activity, palette, () -> {
+                                AppState.removeLaptop(activity, laptopId);
+                                pairStatusText.setText("Laptop removed and disconnected.");
+                                lastRenderKey = "";
+                                notifyServiceIfRunning();
+                                host.refreshUi();
+                            });
                         }
                     });
         }

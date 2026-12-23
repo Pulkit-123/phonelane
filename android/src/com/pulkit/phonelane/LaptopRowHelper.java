@@ -254,9 +254,20 @@ final class LaptopRowHelper {
     }
 
     static void showQuitConfirmDialog(Context ctx, ThemePalette palette, Runnable onConfirm) {
-        LinearLayout box = buildDialogBox(ctx, palette,
-                "Quit PhoneLane?",
-                "This stops laptop sharing and phone routing until you open PhoneLane again.");
+        showDestructiveDialog(ctx, palette, "Quit PhoneLane?",
+                "This stops laptop sharing and phone routing until you open PhoneLane again.",
+                "Quit", onConfirm);
+    }
+
+    static void showRemoveConfirmDialog(Context ctx, ThemePalette palette, Runnable onConfirm) {
+        showDestructiveDialog(ctx, palette, "Remove this laptop?",
+                "It is disconnected now and has to scan the QR code again to come back.",
+                "Remove", onConfirm);
+    }
+
+    private static void showDestructiveDialog(Context ctx, ThemePalette palette,
+            String title, String body, String action, Runnable onConfirm) {
+        LinearLayout box = buildDialogBox(ctx, palette, title, body);
         AlertDialog dialog = new AlertDialog.Builder(ctx).setView(box).create();
         LinearLayout actions = buildDialogActions(ctx);
 
@@ -264,7 +275,7 @@ final class LaptopRowHelper {
         cancelBtn.setOnClickListener(v -> dialog.dismiss());
         actions.addView(cancelBtn);
 
-        Button quitBtn = buildFilledDialogButton(ctx, palette, "Quit", palette.stopBg, palette.onStop);
+        Button quitBtn = buildFilledDialogButton(ctx, palette, action, palette.stopBg, palette.onStop);
         LinearLayout.LayoutParams quitLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         quitLp.setMarginStart(dp(ctx, 8));

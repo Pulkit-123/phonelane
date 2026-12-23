@@ -72,6 +72,8 @@ PhoneLane also checks whether a phone-routed site works on Wi-Fi again. When the
 
 ## Install
 
+New here? The [quick start guide (PDF)](docs/PhoneLane-Quick-Start.pdf) shows each step with pictures.
+
 You need:
 
 - A laptop with Python installed: **3.9 or newer** on macOS, **3.10 or newer** on Windows 10/11.
@@ -220,7 +222,7 @@ Then run `python3 mac/phonelane.py` (it works on Windows too, despite the folder
 
 ## Status
 
-Version 1.3.2, tested on an emulator. Earlier versions are in daily use on macOS with an Android phone. Not yet tried on a real Windows machine or other phone brands. Bug reports are welcome.
+Version 1.3.2, tested on an emulator and a Pixel phone. Earlier versions are in daily use on macOS with an Android phone. Not yet tried on a real Windows machine or other phone brands. Bug reports are welcome.
 
 ## Support
 

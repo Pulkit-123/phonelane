@@ -179,9 +179,13 @@ public final class ProxyServer implements AutoCloseable {
         if (sockets == null) {
             return;
         }
-        for (Socket s : sockets) {
-            closeQuietly(s);
-        }
+        // Own thread: Stop and Remove call this on Android's main thread, where closing a TLS
+        // socket (it sends a goodbye) crashes the app. Not the workers, which close() shuts down.
+        new Thread(() -> {
+            for (Socket s : sockets) {
+                closeQuietly(s);
+            }
+        }, "phonelane-close").start();
     }
 
     private void handleClient(Socket client) {

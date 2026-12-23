@@ -208,7 +208,8 @@ final class AppsTabHelper {
     private String buildStatusDetail(long mobileBytes, long wifiBytes) {
         StringBuilder sb = new StringBuilder();
         if (VpnState.isRunning()) {
-            sb.append("Last DNS: ").append(VpnState.getLastDnsPath()).append('\n');
+            String path = VpnState.getLastDnsPath();
+            sb.append("Site lookups: ").append("Idle".equals(path) ? "none yet" : path).append('\n');
         }
         sb.append("Mobile: ").append(UiFormat.formatBytes(mobileBytes))
                 .append(", Wi-Fi: ").append(UiFormat.formatBytes(wifiBytes));
@@ -494,6 +495,19 @@ final class AppsTabHelper {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             dataLp.setMarginStart(dp(4));
             row.addView(dataBadge, dataLp);
+
+            // Says "this row opens something"; without it the list reads as plain text.
+            TextView chevron = new TextView(activity);
+            chevron.setText("\u203a");
+            chevron.setTextSize(20);
+            chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if (palette != null) {
+                chevron.setTextColor(palette.muted);
+            }
+            LinearLayout.LayoutParams chevronLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            chevronLp.setMarginStart(dp(12));
+            row.addView(chevron, chevronLp);
 
             row.setTag(new ViewHolder(icon, name, dnsBadge, dataBadge));
             return row;

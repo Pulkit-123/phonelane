@@ -160,7 +160,7 @@ public final class ThemePalette {
                 .ink(0xFF1A1C1E, 0xFF525760, 0xFF727780)
                 .actions(0xFF1557B0, 0xFFFFFFFF, 0xFF1557B0,
                         0xFFB3261E, 0xFFFFFFFF, 0xFFB3261E)
-                .dots(0xFF188038, 0xFFB06000, 0xFF6C727A, 0xFFB3261E)
+                .dots(0xFF137333, 0xFFB06000, 0xFF6C727A, 0xFFB3261E)
                 .switches(0xFF767B84, 0xFFFFFFFF)
                 .build();
     }

@@ -29,6 +29,8 @@ import javax.net.ssl.SSLSocket;
 /** Pure Java HTTP proxy server handling CONNECT tunnels, plain HTTP, /status, and /config. */
 public final class ProxyServer implements AutoCloseable {
     private static final int CONNECT_TIMEOUT_MS = 10_000;
+    /** Room for about 20,000 laptop site names; 64 KB stopped taking the list at a few thousand. */
+    private static final int MAX_CONFIG_BYTES = 512 * 1024;
     private static final int BUFFER_SIZE = 16_384;
     public static final long SILENT_TUNNEL_MS = 5L * 60L * 1000L;
     private final IdleTunnels tunnels = new IdleTunnels();
@@ -233,7 +235,7 @@ public final class ProxyServer implements AutoCloseable {
             drainAvailable(in);
             return;
         }
-        String body = isPostConfig ? HttpMessages.readBody(in, req.headers, 65536) : "";
+        String body = isPostConfig ? HttpMessages.readBody(in, req.headers, MAX_CONFIG_BYTES) : "";
         config.recordLaptopSeen(laptop);
         closeIdleTunnels();
         if (isGetStatus) {

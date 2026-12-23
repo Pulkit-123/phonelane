@@ -150,7 +150,7 @@ Relaying while Claude is busy cost roughly 4 to 5 percent battery an hour in one
 
 Use **Report a bug** (app: **Settings**; laptop page: its own card). You see exactly what the report contains, with addresses, links and emails removed. Then choose:
 
-- **Send report:** it goes through a Cloudflare relay into the developer's private GitHub repository. No account needed.
+- **Send report:** it goes through a Cloudflare relay ([source](relay/README.md)) into the developer's private GitHub repository. No account needed.
 - **Open GitHub issue:** opens a [new issue](https://github.com/Pulkit-123/phonelane/issues) filled in with that text. Issues are public, need a GitHub account, and the text reaches GitHub when the page opens. A very long report is cut short there.
 - **Copy report:** to share it any other way.
 
@@ -222,7 +222,7 @@ Then run `python3 mac/phonelane.py` (it works on Windows too, despite the folder
 
 ## Status
 
-Version 1.3.2, tested on an emulator and a Pixel phone. Earlier versions are in daily use on macOS with an Android phone. Not yet tried on a real Windows machine or other phone brands. Bug reports are welcome.
+Version 1.3.2, tested on an emulator and a Pixel phone. Earlier versions are in daily use on macOS with an Android phone. Not yet tried on other phone brands. Bug reports are welcome.
 
 ## Support
 

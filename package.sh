@@ -48,12 +48,5 @@ $START
 To stop: press Quit on the page. It puts your settings back.
 If your internet stops working after a crash or power cut: start PhoneLane once and press Quit.
 R
-  if [ $os = Windows ]; then
-    cat >> "$P/READ ME FIRST.txt" <<R
-
-This version has not been tested on Windows. If it does not work for you, use the previous release:
-https://github.com/Pulkit-123/phonelane/releases/tag/v1.2.0
-R
-  fi
   (cd "$D/work/PhoneLane-$os" && zip -qr -X "$D/PhoneLane-$os.zip" PhoneLane -x '*__pycache__*')
 done

@@ -55,6 +55,8 @@ final class FirstRunDialog {
                 "Fallback routing and Private DNS over cellular use your mobile data plan and may cost money. For fallback apps, PhoneLane may make brief TLS test connections (no app data) to check if Wi-Fi is blocking a site.");
         addItem(activity, box, palette, "Notifications",
                 "Used to keep routing active in the background and alert you if routing stops or hits your monthly limit.");
+        addItem(activity, box, palette, "Limits",
+                "Phone routing cannot run alongside another VPN, does not route IPv6, and cannot spot a block page sent with a valid certificate. Plain http:// pages are not encrypted, so they pass through readable. Laptop sharing switches itself off after a spell without use (10 minutes unless changed from the laptop). There has been no independent security audit.");
 
         if (readOnly) {
             addCloseButton(activity, box, palette, dialog);

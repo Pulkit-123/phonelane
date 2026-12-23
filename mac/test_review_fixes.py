@@ -3,9 +3,11 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import socket
 
+import platform_support
 import relay
 import state_store
 import traffic_rules
@@ -37,6 +39,16 @@ class ReviewFixTests(unittest.TestCase):
                 self.assertEqual(seen, [] if wifi_ok else ["api.anthropic.com"])
                 if refused:
                     self.assertIn(b"could not reach your phone", far.recv(1000))
+
+    def test_notification_passes_the_host_as_an_argument_not_as_script(self):
+        with mock.patch.object(platform_support.sys, "platform", "darwin"), mock.patch.object(platform_support.subprocess, "Popen") as popen:
+            platform_support.notify('x" & (do shell script "id")', is_windows=False)
+            args = popen.call_args[0][0]
+            self.assertEqual(args[-1], 'x" & (do shell script "id")')
+            self.assertNotIn("do shell script", " ".join(args[:-1]))
+            popen.reset_mock()
+            platform_support.notify("hi", is_windows=True)
+            popen.assert_not_called()
 
 
 if __name__ == "__main__":

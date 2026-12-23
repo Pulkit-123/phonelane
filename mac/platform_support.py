@@ -33,6 +33,16 @@ _WIN_CONSOLE_CLOSE_EVENTS = frozenset({2, 5, 6})  # CLOSE, LOGOFF, SHUTDOWN
 _CONSOLE_HANDLERS: list[Any] = []
 
 
+def notify(message: str, *, is_windows: bool | None = None) -> None:
+    """Show a macOS notification. Best effort; Windows has none yet (the control page carries the message)."""
+    if (IS_WINDOWS if is_windows is None else is_windows) or sys.platform != "darwin":
+        return
+    # The text is passed as an argument, never built into the script: it contains a host name from the network.
+    script = ["-e", "on run argv", "-e", 'display notification (item 1 of argv) with title "PhoneLane"', "-e", "end run"]
+    with contextlib.suppress(OSError):
+        subprocess.Popen(["osascript", *script, message], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def default_settings_path() -> Path:
     if IS_WINDOWS:
         base = os.environ.get("USERPROFILE")

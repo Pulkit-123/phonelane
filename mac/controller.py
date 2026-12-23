@@ -15,6 +15,7 @@ from typing import Any
 
 import phone_client
 import state_store
+import platform_support
 import updater
 from event_log import EventLog
 from relay import DEFAULT_RELAY_PORT, RelayPolicyHooks, RelayTarget
@@ -131,6 +132,7 @@ class PhoneLaneController:
             self.refused_host = host
         if not repeat:  # Claude retries; one log line is enough
             self.event_log.record("refused", host)
+            platform_support.notify(f"Your phone is not reachable and this Wi-Fi blocks {host}. Check PhoneLane on your phone.")
 
     def _phone_conn_fields_locked(self) -> tuple[str, int, str, str]:
         return str(self.state.get("phone_ip", "")), int(self.state.get("proxy_port", 8765)), str(self.state.get("cert_fp", "")), self.token

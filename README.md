@@ -188,7 +188,7 @@ A small watchdog process restores these if the script is killed. After a power c
 |---|---|
 | `502 Cellular network unavailable` | Turn mobile data on. |
 | Phone not reachable | Same network? If it isolates devices, use the phone's hotspot. Is the app started? |
-| Claude Code says "Couldn't connect through your proxy (ERR_PROXY_TUNNEL)" | Open the PhoneLane page. If it says the phone is not reachable and this Wi-Fi blocks the site, fix the phone connection. |
+| Claude Code says "Couldn't connect through your proxy (ERR_PROXY_TUNNEL)" | On a Mac, PhoneLane also shows a notification. Open the PhoneLane page. If it says the phone is not reachable and this Wi-Fi blocks the site, fix the phone connection. |
 | Claude stopped after a break | The phone switched itself off. Tap **Start**. |
 | Port already in use | Close whatever uses `8766` or `8767`, or set `PHONELANE_PORT` / `PHONELANE_RELAY_PORT`. |
 

@@ -121,6 +121,22 @@ class TunnelIdleTests(unittest.TestCase):
             s.close()
         done.wait(3.0)
 
+    def test_a_failed_site_list_push_is_remembered(self):
+        import controller
+        outcome = [OSError("Phone /config returned HTTP 413"), None]
+        def push(*args):
+            result = outcome.pop(0)
+            if result:
+                raise result
+        fake = SimpleNamespace(
+            lock=mock.MagicMock(), state={}, config_pusher=push, sites_not_sent=False,
+            traffic=SimpleNamespace(ticked_custom_hosts=lambda: ["poki.com"]),
+            _phone_conn_fields_locked=lambda: ("10.0.0.2", 1, "ab", "t"))
+        controller.PhoneLaneController.push_config_best_effort(fake)
+        self.assertTrue(fake.sites_not_sent)
+        controller.PhoneLaneController.push_config_best_effort(fake)
+        self.assertFalse(fake.sites_not_sent)
+
 
 if __name__ == "__main__":
     unittest.main()

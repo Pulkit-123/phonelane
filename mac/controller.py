@@ -58,6 +58,7 @@ class PhoneLaneController:
         self.lock = threading.Lock()
         self._tick_lock = threading.Lock()
         self.refused_host = ""  # last site refused while the phone was away
+        self.sites_not_sent = False  # the phone did not take the last site list
         self.last_ok_time: float | None = None
         self.phone_unreachable = False  # set by each watchdog tick; PollPacer polls faster while True
         self.last_tick_time: float | None = None
@@ -148,7 +149,9 @@ class PhoneLaneController:
         try:
             self.config_pusher(phone_ip, proxy_port, token, cert_fp, reset_sec, hosts)
         except _STATUS_ERRORS:
+            self.sites_not_sent = True  # shown on the page; the watchdog tries again
             return
+        self.sites_not_sent = False
 
     def update_timings(self, restore_delay_s: Any, reset_time_min: Any) -> None:
         self.traffic.update_timings(restore_delay_s, reset_time_min)
@@ -299,6 +302,7 @@ class PhoneLaneController:
             self.refused_host = ""
         return {
             "refused_host": self.refused_host,
+            "sites_not_sent": self.sites_not_sent,
             "active": active, "wanted_on": wanted_on, "browser_proxy": browser_proxy,
             "phone_ip": phone_ip, "proxy_port": proxy_port, "relay_port": self.relay_port,
             "paired": bool(phone_ip), "auto_restored_msg": msg, "phone_status": phone_status,

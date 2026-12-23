@@ -310,6 +310,9 @@ async function refresh() {
     document.getElementById('phoneStatus').textContent = ps.cellularAvailable
       ? 'Phone connected and encrypted.'
       : 'Phone connected and encrypted. Mobile data is unavailable on the phone.';
+    if (data.sites_not_sent) {
+      document.getElementById('phoneStatus').textContent = 'The phone did not take your latest site list, so it is still using the old one. PhoneLane will try again.';
+    }
   } else {
     document.getElementById('phoneStatus').textContent = ps && ps.error === 'Not paired yet'
       ? 'Not paired yet.'

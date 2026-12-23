@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export PHONELANE_RELEASE_SECONDS=0  # tests have no open Claude Code session to wait for
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

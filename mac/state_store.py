@@ -41,6 +41,10 @@ def get_state_dir() -> Path:
     return platform_support.default_state_dir()
 
 
+# Claude Code took up a blank proxy value after 3 s but not after 1 s (measured with 2.1.353).
+RELEASE_SECONDS = 4.0
+
+
 def atomic_write_bytes(path: Path, data: bytes, mode: int = 0o600) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=".phonelane-", dir=str(path.parent))
@@ -102,7 +106,7 @@ def apply_claude_settings(settings_path: Path, proxy_url: str) -> dict[str, Any]
 
     backup = {
         "had_env": had_env,
-        "had_https_proxy": "HTTPS_PROXY" in env,
+        "had_https_proxy": bool(env.get("HTTPS_PROXY")),  # a blank left by a restore is not the person's own
         "prev_https_proxy": env.get("HTTPS_PROXY"),
         "had_no_proxy": "NO_PROXY" in env,
         "prev_no_proxy": env.get("NO_PROXY"),
@@ -121,12 +125,29 @@ def _restore_env_key(env: dict[str, Any], key: str, had_key: bool, prev_val: Any
         env.pop(key, None)
 
 
+def _release_open_sessions(settings_path: Path, data: dict[str, Any]) -> dict[str, Any]:
+    """Make Claude Code sessions that are already open let go of our proxy.
+
+    They ignore HTTPS_PROXY being removed, so they would keep calling a proxy that is gone.
+    They do pick up a blank value, so write that first and give them time to read it.
+    """
+    env = data.get("env")
+    if not isinstance(env, dict) or not env.get("HTTPS_PROXY"):
+        return data
+    env["HTTPS_PROXY"] = ""
+    save_json_dict(settings_path, data)
+    time.sleep(float(os.environ.get("PHONELANE_RELEASE_SECONDS", RELEASE_SECONDS)))
+    return load_json_dict(settings_path)  # pick up anything changed meanwhile
+
+
 def restore_claude_settings(settings_path: Path, backup: dict[str, Any]) -> bool:
     """False only if the file may still hold our proxy: the caller must then keep the backup."""
     if not settings_path.exists():
         return True
     try:
         data = load_json_dict(settings_path)
+        if not backup.get("had_https_proxy"):
+            data = _release_open_sessions(settings_path, data)
     except (json.JSONDecodeError, OSError, ValueError, TypeError):
         return False
 

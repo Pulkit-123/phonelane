@@ -50,6 +50,17 @@ class ReviewFixTests(unittest.TestCase):
             platform_support.notify("hi", is_windows=True)
             popen.assert_not_called()
 
+    def test_restore_blanks_the_proxy_before_removing_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            path.write_text("{}", encoding="utf-8")
+            backup = state_store.apply_claude_settings(path, "http://127.0.0.1:1")
+            seen = []
+            with mock.patch.object(state_store.time, "sleep", lambda s: seen.append(state_store.load_json_dict(path)["env"]["HTTPS_PROXY"])):
+                self.assertTrue(state_store.restore_claude_settings(path, backup))
+            self.assertEqual(seen, [""])
+            self.assertEqual(state_store.load_json_dict(path), {})
+
 
 if __name__ == "__main__":
     unittest.main()

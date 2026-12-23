@@ -200,6 +200,8 @@ class PhoneLaneController:
             })
             self._record_known_ip_locked(phone_ip)
             state_store.save_json_dict(self.state_path, self.state)
+            if not prev.get("active"):
+                print(f"PhoneLane set HTTPS_PROXY in {self.settings_path}. Stop or Quit puts it back; by hand, delete that line.")
         except BaseException:
             self._rollback_apply_locked(prev, settings_backup, mac_backup)
             raise

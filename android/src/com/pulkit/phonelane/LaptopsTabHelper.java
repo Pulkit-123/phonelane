@@ -113,6 +113,7 @@ final class LaptopsTabHelper {
         LaptopRowHelper.tintSwitch(routingSwitch, palette);
         friendLimitLabel.setTextColor(palette.muted);
         friendLimitInput.setTextColor(palette.text);
+        friendLimitInput.setHintTextColor(palette.muted);
         friendLimitInput.setBackground(ThemePalette.focusableRect(
                 palette.surfaceSub, palette.border, palette.accentText, dp(8), dp(1), dp(2)));
         saveLimitBtn.setBackground(ThemePalette.focusableRect(
@@ -200,7 +201,7 @@ final class LaptopsTabHelper {
         friendLimitHintText.setTextColor(palette.muted);
         friendLimitHintText.setText(limitMb <= 0L
                 ? activity.getString(R.string.no_limit)
-                : "Non-owner laptops pause at " + limitMb + " MB per day.");
+                : "Each one pauses at " + limitMb + " MB a day. Empty means no limit.");
     }
 
     private void notifyServiceIfRunning() {

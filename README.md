@@ -123,7 +123,7 @@ Leave the terminal window open. A control page opens in your browser.
 
 The Android app has three tabs in the bottom bar:
 
-- **Laptop:** relay status with **Start**/**Stop**, **Mobile data** (today's usage, **Route laptop sites over mobile data** switch, and friend daily limit once a laptop is paired), and **Paired laptops**.
+- **Laptop:** relay status with **Start**/**Stop**, **Mobile data** (today's usage, **Route laptop sites over mobile data** switch, and a daily limit for laptops that aren't yours, once one is paired), and **Paired laptops**.
 - **Apps:** per-app **Private DNS** and **Mobile-data fallback** over a local VPN, with **All** / **On** filters, search, and a detail sheet for each app showing its monthly mobile and Wi-Fi usage. You can also toggle phone routing from the **Phone routing** Quick Settings tile, and PhoneLane recovers routing after a reboot or notifies you if another VPN takes over.
 - **Settings:** **Private DNS provider** (DoT hostname), **Phone routing usage** (monthly totals, optional monthly mobile data limit in MB, and **How phone routing works & privacy**), **Appearance** (Auto, Light, Sepia, Dark), **Check for updates**, and **Quit PhoneLane**.
 

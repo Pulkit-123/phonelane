@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -106,7 +107,7 @@ final class LaptopRowHelper {
             Context ctx, ProxyConfig config, PairedLaptop laptop, ThemePalette palette, long nowMs) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setGravity(Gravity.TOP); // the dot and status stay with the first line of the name
 
         boolean connected = laptop.isConnected(nowMs);
         boolean limitReached = config.isLimitReached(laptop);
@@ -123,6 +124,10 @@ final class LaptopRowHelper {
         title.setTextSize(16);
         title.setTypeface(ThemePalette.fontWeight(true));
         title.setTextColor(palette.text);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setOnClickListener(v -> showFullName(ctx, palette, laptop.displayName()));
+        dotLp.topMargin = Math.max(0, (title.getLineHeight() - dotSize) / 2);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(title, titleLp);
@@ -274,6 +279,18 @@ final class LaptopRowHelper {
         Button okBtn = buildFilledDialogButton(ctx, palette, "OK", palette.primary, palette.onPrimary);
         okBtn.setOnClickListener(v -> dialog.dismiss());
         actions.addView(okBtn);
+        box.addView(actions);
+        showTransparentDialog(dialog);
+    }
+
+    private static void showFullName(Context ctx, ThemePalette palette, String name) {
+        LinearLayout box = buildDialogBox(ctx, palette, "Laptop name", name);
+        AlertDialog dialog = new AlertDialog.Builder(ctx).setView(box).create();
+        LinearLayout actions = buildDialogActions(ctx);
+        Button close = buildCancelDialogButton(ctx, palette);
+        close.setText("Close");
+        close.setOnClickListener(v -> dialog.dismiss());
+        actions.addView(close);
         box.addView(actions);
         showTransparentDialog(dialog);
     }

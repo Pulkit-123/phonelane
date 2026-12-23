@@ -12,7 +12,8 @@
     <string name="start_service">Start</string>
     <string name="stop_service">Stop</string>
     <string name="quit_app">Quit PhoneLane</string>
-    <string name="friend_limit_label">Friend daily limit (MB)</string>
+    <string name="friend_limit_label">Daily limit for laptops that aren\'t yours</string>
+    <string name="friend_limit_unit">MB per day</string>
     <string name="no_limit">No limit</string>
     <string name="save_limit">Save</string>
     <string name="my_laptop">This is my laptop</string>

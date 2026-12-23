@@ -299,6 +299,8 @@ class PhoneLaneController:
         except phone_client.PhoneAuthError as exc:
             raise RuntimeError("Phone refused this laptop (removed on phone). Re-scan the QR code to pair again.") from exc
         except _STATUS_ERRORS as exc:
+            if "fingerprint mismatch" in str(exc):
+                raise RuntimeError("The phone app was reinstalled or reset. Scan the QR code again to pair.") from exc
             raise RuntimeError(f"Could not reach your phone ({exc}). Check that PhoneLane is started on your phone and both devices are on the same network.") from exc
 
         with self.lock:

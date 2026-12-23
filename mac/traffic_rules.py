@@ -155,6 +155,17 @@ def _strip_port(text: str) -> str:
     return text
 
 
+_SHARED_SECOND_LEVELS = ("ac", "co", "com", "edu", "gov", "net", "org")
+
+
+def is_site_name(host: str) -> bool:
+    """A name a person can tick: has an ending, is not an address, and is not just a shared ending."""
+    labels = host.split(".")
+    if len(labels) < 2 or is_ip_address(host) or labels[-1].isdigit():
+        return False
+    return not (len(labels) == 2 and len(labels[1]) == 2 and labels[0] in _SHARED_SECOND_LEVELS)
+
+
 def _is_valid_hostname(host: str) -> bool:
     if not host or len(host) > 253:
         return False

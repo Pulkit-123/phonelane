@@ -406,11 +406,17 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
 
 
 def _start_watchdog(ctrl: PhoneLaneController, stop_event: threading.Event) -> threading.Thread:
+    def tick() -> None:
+        try:
+            ctrl.watchdog_tick()
+        except Exception as exc:  # one bad tick (e.g. unreadable settings.json) must not end reconnecting
+            print(f"PhoneLane check failed, will try again: {exc}", file=sys.stderr)
+
     def loop() -> None:
-        ctrl.watchdog_tick()
+        tick()
         pacer = PollPacer(ctrl)
         while not stop_event.wait(pacer.seconds()):  # gentle on the phone's battery
-            ctrl.watchdog_tick()
+            tick()
 
     t = threading.Thread(target=loop, daemon=True, name="phonelane-watchdog")
     t.start()

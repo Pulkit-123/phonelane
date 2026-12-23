@@ -85,7 +85,12 @@ def settings_has_proxy(settings_path: Path, expected_url: str) -> bool:
 
 
 def apply_claude_settings(settings_path: Path, proxy_url: str) -> dict[str, Any]:
-    data = load_json_dict(settings_path)
+    try:
+        data = load_json_dict(settings_path)
+    except json.JSONDecodeError as exc:
+        # Same error type, so existing handling still applies; only the wording changes.
+        message = f"Claude's settings file is not valid JSON. Fix {settings_path}, then try again"
+        raise json.JSONDecodeError(message, exc.doc, exc.pos) from exc
     had_env = "env" in data
     raw_env = data.get("env")
     if raw_env is None:

@@ -16,7 +16,7 @@ from traffic_rules import (
     DEFAULT_RESTORE_DELAY_SECS, MAX_AUTO_HOSTS_PER_HOUR, MAX_LOG_ENTRIES,
     RouteDecision, RoutingState, build_groups_view, decide_relay_route, ensure_today_usage,
     find_matching_claude_host, group_bytes_map, host_group_name, is_daily_limit_reached,
-    is_ip_address, is_site_limit_reached, local_date_str, normalize_host, validate_timings,
+    is_ip_address, is_site_name, is_site_limit_reached, local_date_str, normalize_host, validate_timings,
 )
 
 
@@ -197,8 +197,8 @@ class TrafficPolicyManager:
 
     def add_manual_host(self, raw: str) -> str:
         host = normalize_host(raw)
-        if not host:
-            raise ValueError("Enter a valid domain or URL (e.g. poki.com).")
+        if not host or not is_site_name(host):
+            raise ValueError("Enter a site name such as poki.com, not an address or a bare ending like co.in.")
         if find_matching_claude_host(host) is not None:
             raise ValueError(f"{host} is already routed in the built-in Claude group.")
         with self.lock:

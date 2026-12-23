@@ -12,7 +12,7 @@ let refreshTimer = null;
 let lastStatus = null;
 let lastRemoved = null;
 const expandedGroups = new Set();
-const EVENT_LABELS = { 'campus blocked': 'site blocked', 'campus back': 'site works on Wi-Fi again' };
+const EVENT_LABELS = { 'campus blocked': 'site blocked', 'campus back': 'site works on Wi-Fi' };
 
 function formatBytes(n) {
   const val = Number(n) || 0;
@@ -74,7 +74,7 @@ async function postJson(path, body, errId, inputId) {
 }
 
 function statusBadge(item) {
-  if (item.campus_ok) return '<span class="badge ok">Works on Wi-Fi again</span>';
+  if (item.campus_ok) return '<span class="badge ok">Works on Wi-Fi, so using Wi-Fi</span>';
   if (item.limit_reached) return '<span class="badge limit">Limit reached (using Wi-Fi)</span>';
   return '';
 }
@@ -231,6 +231,8 @@ function updateGuide(data) {
   if (refused) { guide.textContent = refused; return; }
   if (!data.paired) {
     guide.textContent = "Not paired yet. Scan the QR code with your phone's camera to pair.";
+  } else if (data.active && data.phone_status && !data.phone_status.ok) {
+    guide.textContent = 'Your phone has stopped answering, so ticked sites may not load. If it stays away, PhoneLane puts your normal settings back.';
   } else if (data.active) {
     guide.textContent = "Connected. Ticked sites go through your phone's mobile data. Everything else stays on Wi-Fi.";
   } else if (data.wanted_on) {
@@ -243,7 +245,7 @@ function updateGuide(data) {
 function updateUsageViews(data) {
   setInputIfIdle('restoreDelayInput', data.restore_delay_s ?? 60);
   setInputIfIdle('resetTimeInput', data.reset_time_min ?? 10);
-  const dailyMb = data.daily_limit_bytes > 0 ? (data.daily_limit_bytes / (1024 * 1024)).toFixed(2).replace(/\.?0+$/, '') : '';
+  const dailyMb = data.daily_limit_bytes > 0 ? String(Math.round(data.daily_limit_bytes / (1024 * 1024) * 100) / 100) : '';
   setInputIfIdle('dailyLimitInput', dailyMb);
   document.getElementById('dailyNoLimit').hidden = dailyMb !== '';
   const usageEl = document.getElementById('totalMobileUsage');

@@ -32,7 +32,7 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
     private static final int REQ_POST_NOTIFICATIONS = 42;
     private static final int REQ_VPN_CONSENT = 77;
     private static final String INVALID_DNS_MSG =
-            "Enter a valid hostname (for example, dns.google) with no spaces, http://, or port.";
+            "Enter a server name such as dns.google, not an IP address, link or port.";
 
     private LinearLayout rootContainer;
     private View statusBarScrim;

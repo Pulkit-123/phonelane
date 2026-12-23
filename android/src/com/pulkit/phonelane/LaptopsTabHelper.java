@@ -306,7 +306,13 @@ final class LaptopsTabHelper {
         new Thread(() -> {
             String result = LaptopRowHelper.postPairedCallback(mac, port, token, label);
             uiHandler.post(() -> {
-                pairStatusText.setText(result);
+                boolean failed = result.startsWith("Pairing failed");
+                if (failed && res.status == LaptopStore.AddStatus.ADDED) {
+                    AppState.removeLaptop(activity, res.laptop.getId());
+                }
+                pairStatusText.setText(failed
+                        ? result + ". Check both are on the same Wi-Fi, then scan the QR code again."
+                        : result);
                 notifyServiceIfRunning();
                 lastRenderKey = "";
                 host.refreshUi();

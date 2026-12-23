@@ -9,9 +9,9 @@ For your laptop:
 * Pair by scanning a QR code. The sites you tick then go over your phone's mobile data, over an encrypted link on your local network.
 * The laptop part is a Python script for macOS or Windows, downloaded separately from the project page.
 
-No account, no sign-up, no PhoneLane server, no ads. Free and open source (MIT).
+No account, no sign-up, no ads. Your traffic goes through no PhoneLane server. Free and open source (MIT).
 
-A "Report a bug" button shows you an anonymised report before you share it. Nothing is sent on its own.
+A "Report a bug" button shows you an anonymised report first. You can send it (through a Cloudflare relay into the developer's private GitHub repository), open it as a public GitHub issue, or copy it. Nothing is sent on its own.
 
 Good to know:
 * Mobile data may cost money.

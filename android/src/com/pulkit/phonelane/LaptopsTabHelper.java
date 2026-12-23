@@ -55,6 +55,8 @@ final class LaptopsTabHelper {
     private TextView laptopsHeader;
     private LinearLayout laptopsListContainer;
     private TextView pairStatusText;
+    private View laptopHelp;
+    private Button sendLinkBtn;
     private ThemePalette palette;
     private String lastRenderKey = "";
     private boolean limitErrorShown;
@@ -85,6 +87,9 @@ final class LaptopsTabHelper {
         laptopsHeader = activity.findViewById(R.id.laptops_header);
         laptopsListContainer = activity.findViewById(R.id.laptops_list_container);
         pairStatusText = activity.findViewById(R.id.pair_status_text);
+        laptopHelp = activity.findViewById(R.id.laptop_help);
+        sendLinkBtn = activity.findViewById(R.id.send_link_btn);
+        sendLinkBtn.setOnClickListener(v -> sendLaptopLink());
 
         routingSwitch.setChecked(AppState.getConfig().isRoutingOn());
         routingSwitch.setOnCheckedChangeListener((btn, isChecked) -> {
@@ -122,7 +127,18 @@ final class LaptopsTabHelper {
         friendLimitHintText.setTextColor(limitErrorShown ? palette.errorText : palette.muted);
         laptopsHeader.setTextColor(palette.text);
         pairStatusText.setTextColor(palette.muted);
+        ((TextView) activity.findViewById(R.id.laptop_help_text)).setTextColor(palette.muted);
+        ((TextView) activity.findViewById(R.id.laptop_download_url)).setTextColor(palette.text);
+        sendLinkBtn.setBackground(ThemePalette.focusableRect(
+                palette.surface, palette.border, palette.accentText, dp(12), dp(1), dp(2)));
+        sendLinkBtn.setTextColor(palette.accentText);
         lastRenderKey = "";
+    }
+
+    private void sendLaptopLink() {
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, activity.getString(R.string.laptop_download_url));
+        activity.startActivity(Intent.createChooser(send, activity.getString(R.string.send_link)));
     }
 
     void refresh() {
@@ -135,6 +151,7 @@ final class LaptopsTabHelper {
 
         List<PairedLaptop> laptops = config.getLaptops();
         friendLimitRow.setVisibility(laptops.isEmpty() ? View.GONE : View.VISIBLE);
+        laptopHelp.setVisibility(laptops.isEmpty() ? View.VISIBLE : View.GONE);
         laptopsHeader.setText("Paired laptops (" + laptops.size() + " of " + LaptopStore.MAX_LAPTOPS + " max)");
         String renderKey = LaptopRowHelper.buildRenderKey(config, laptops, nowMs);
         if (!renderKey.equals(lastRenderKey)) {

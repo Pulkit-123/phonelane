@@ -23,9 +23,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import com.pulkit.phonelane.core.BugReport;
 import java.io.IOException;
-import java.io.OutputStream;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -33,7 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
-import javax.net.ssl.HttpsURLConnection;
 
 /** "Report a bug": shows exactly what would leave the phone, then copies it or (once set up) sends it. */
 final class BugReportDialog {
@@ -44,9 +40,7 @@ final class BugReportDialog {
         float density = activity.getResources().getDisplayMetrics().density;
         LinearLayout box = LaptopRowHelper.buildDialogBox(activity, palette, "Report a bug",
                 "Only the text below leaves your phone. Addresses, links, emails and keys are removed, and no "
-                        + "site names, app list or laptop names are included. Check your note for people's names."
-                        + (canSend ? "" : "\n\nPhoneLane can't send reports yet. Copy the report and paste it "
-                                + "into a GitHub issue. Issues there are public."));
+                        + "site names, app list or laptop names are included. Check your note for people's names.");
 
         EditText note = new EditText(activity);
         note.setHint("What went wrong?");
@@ -89,35 +83,57 @@ final class BugReportDialog {
         AlertDialog dialog = new AlertDialog.Builder(activity).setView(scroll).create();
 
         if (canSend) {
+            TextView relayNote = new TextView(activity);
+            relayNote.setText("Send report goes through a Cloudflare relay into the developer's private "
+                    + "GitHub repository. The relay sees your IP address.");
+            relayNote.setTextSize(14);
+            relayNote.setTextColor(palette.muted);
+            add(box, relayNote, density);
             Button send = LaptopRowHelper.buildFilledDialogButton(
                     activity, palette, "Send report", palette.primary, palette.onPrimary);
             send.setOnClickListener(v -> send(preview.getText().toString(), send, status));
             add(box, send, density);
         }
-        Button copy = LaptopRowHelper.buildFilledDialogButton(
-                activity, palette, "Copy report", palette.primary, palette.onPrimary);
+        TextView publicNote = new TextView(activity);
+        publicNote.setText((canSend ? "Or use GitHub. " : "PhoneLane can't send reports yet. Use GitHub. ")
+                + "Issues there are public and need a GitHub account. The text above reaches GitHub "
+                + "as soon as the page opens. A very long report is cut short there; Copy report has all of it.");
+        publicNote.setTextSize(14);
+        publicNote.setTextColor(palette.muted);
+        add(box, publicNote, density);
+        Button issues = canSend ? outlined(activity, palette, "Open GitHub issue")
+                : LaptopRowHelper.buildFilledDialogButton(
+                        activity, palette, "Open GitHub issue", palette.primary, palette.onPrimary);
+        issues.setOnClickListener(v -> {
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse(BugReport.issueUrl(preview.getText().toString()))));
+            } catch (ActivityNotFoundException e) {
+                status.setText("No browser app found. Copy the report instead.");
+            }
+        });
+        add(box, issues, density);
+        Button copy = outlined(activity, palette, "Copy report");
         copy.setOnClickListener(v -> {
             ClipboardManager clip = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
             clip.setPrimaryClip(ClipData.newPlainText("PhoneLane bug report", preview.getText()));
             status.setText("Copied.");
         });
         add(box, copy, density);
-        Button issues = LaptopRowHelper.buildCancelDialogButton(activity, palette);
-        issues.setText("Open GitHub issues");
-        issues.setTextColor(palette.accentText);
-        issues.setOnClickListener(v -> {
-            try {
-                activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(BugReport.ISSUES_URL)));
-            } catch (ActivityNotFoundException e) {
-                status.setText("No browser app found.");
-            }
-        });
-        add(box, issues, density);
         Button close = LaptopRowHelper.buildCancelDialogButton(activity, palette);
         close.setText("Close");
         close.setOnClickListener(v -> dialog.dismiss());
         add(box, close, density);
         LaptopRowHelper.showTransparentDialog(dialog);
+    }
+
+    private static Button outlined(Activity activity, ThemePalette palette, String label) {
+        float density = activity.getResources().getDisplayMetrics().density;
+        Button button = LaptopRowHelper.buildFilledDialogButton(
+                activity, palette, label, palette.surface, palette.accentText);
+        button.setBackground(ThemePalette.focusableRect(palette.surface, palette.border, palette.accentText,
+                12 * density, Math.round(density), Math.round(3 * density)));
+        return button;
     }
 
     private static void add(LinearLayout box, android.view.View view, float density) {
@@ -154,27 +170,14 @@ final class BugReportDialog {
     /** Says "Sent" only when the relay accepted it. */
     private static void send(String report, Button button, TextView status) {
         button.setEnabled(false);
+        button.setAlpha(0.5f); // the filled style has no disabled look of its own
         status.setText("Sending...");
         Handler ui = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             String result = "Sent.";
             boolean sent = true;
             try {
-                HttpsURLConnection conn = (HttpsURLConnection) new URL(BugReport.ENDPOINT).openConnection();
-                String boundary = "phonelane" + Long.toHexString(new SecureRandom().nextLong());
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(15000);
-                conn.setDoOutput(true);
-                conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
-                try (OutputStream out = conn.getOutputStream()) {
-                    out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"report\"\r\n\r\n"
-                            + report + "\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-                }
-                int code = conn.getResponseCode();
-                conn.disconnect();
-                if (code < 200 || code >= 300) {
-                    throw new IOException("HTTP " + code);
-                }
+                BugReport.send(BugReport.ENDPOINT, report);
             } catch (IOException e) {
                 sent = false;
                 result = "Not sent: " + e.getMessage() + ". You can copy it instead.";
@@ -184,6 +187,7 @@ final class BugReportDialog {
             ui.post(() -> {
                 status.setText(message);
                 button.setEnabled(!done);
+                button.setAlpha(done ? 0.5f : 1f);
             });
         }, "phonelane-report").start();
     }

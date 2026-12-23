@@ -15,7 +15,13 @@ PhoneLane has no account, no ads and no analytics. Nothing reaches the developer
 
 You see the whole report before it goes anywhere. It holds: what you typed, a random report number with the date and time, the PhoneLane version, the system version (and on Android the phone's make and model), which features are on, how many laptops and apps are set up, and the last error. Links, addresses, emails, host names, long codes and phone numbers are removed from the text. It cannot recognise people's names, so check your note. No site names, app list, laptop names, history or screenshots are included.
 
-This version cannot send reports by itself: you copy the report, and if you post it as a GitHub issue it is public. If direct sending is added later, a report will go only when you press **Send report**, through a relay into the developer's private GitHub repository. Like any server, the relay sees your IP address.
+Nothing is sent until you choose how:
+
+- **Send report:** the text you see goes through a relay on Cloudflare into the developer's private GitHub repository, which also opens an issue there with your note. Like any server, the relay sees your IP address.
+- **Open GitHub issue:** the text is put into the address of GitHub's new-issue page, so GitHub receives it as soon as the page opens (and your browser may keep it in its history). If you submit the issue it is public and carries your GitHub name. A very long report is cut short there.
+- **Copy report:** it goes to your clipboard; what happens next is up to you.
+
+The **Donate** and other links in **About** only open a web page in your browser. PhoneLane handles no payments.
 
 **What PhoneLane can see:** host names, addresses and byte counts. It cannot read HTTPS contents. Plain `http://` traffic is not encrypted, so it passes through PhoneLane readable.
 

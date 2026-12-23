@@ -6,7 +6,7 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 D="${1:-$SRC/build/dist}"
 mkdir -p "$D"; D="$(cd "$D" && pwd)"
 rm -rf "$D/work" "$D"/PhoneLane-*.zip
-CORE="bug_report pacing control_script controller event_log phone_client phonelane platform_support qr_encode relay state_store templates traffic_rules traffic_store updater watchdog web_theme"
+CORE="bug_report pacing control_script controller event_log phone_client phonelane platform_support qr_encode relay report_script request_fields state_store templates traffic_rules traffic_store updater watchdog web_theme"
 for os in Mac Windows; do
   P="$D/work/PhoneLane-$os/PhoneLane"; mkdir -p "$P/mac" "$P/build"
   for m in $CORE; do cp "$SRC/mac/$m.py" "$P/mac/"; done
@@ -48,5 +48,12 @@ $START
 To stop: press Quit on the page. It puts your settings back.
 If your internet stops working after a crash or power cut: start PhoneLane once and press Quit.
 R
+  if [ $os = Windows ]; then
+    cat >> "$P/READ ME FIRST.txt" <<R
+
+This version has not been tested on Windows. If it does not work for you, use the previous release:
+https://github.com/Pulkit-123/phonelane/releases/tag/v1.3.0
+R
+  fi
   (cd "$D/work/PhoneLane-$os" && zip -qr -X "$D/PhoneLane-$os.zip" PhoneLane -x '*__pycache__*')
 done

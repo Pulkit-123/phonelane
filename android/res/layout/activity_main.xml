@@ -218,6 +218,45 @@
                         android:layout_marginTop="12dp"
                         android:orientation="vertical" />
 
+                    <LinearLayout
+                        android:id="@+id/laptop_help"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/laptop_help_text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="@string/laptop_help"
+                            android:textFontWeight="400"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/laptop_download_url"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/laptop_download_url"
+                            android:textIsSelectable="true"
+                            android:textFontWeight="600"
+                            android:textSize="14sp" />
+
+                        <Button
+                            android:id="@+id/send_link_btn"
+                            style="?android:attr/borderlessButtonStyle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:minHeight="48dp"
+                            android:stateListAnimator="@null"
+                            android:text="@string/send_link"
+                            android:textAllCaps="false"
+                            android:textFontWeight="600"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
                     <TextView
                         android:id="@+id/pair_status_text"
                         android:layout_width="match_parent"
@@ -653,9 +692,101 @@
                     android:padding="16dp">
 
                     <TextView
+                        android:id="@+id/about_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="About"
+                        android:textFontWeight="600"
+                        android:textSize="16sp" />
+
+                    <TextView
                         android:id="@+id/version_text"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textFontWeight="400"
+                        android:textSize="14sp" />
+
+                    <!-- PKA Studios logo goes here: add res/drawable/pka_logo and an ImageView above this line.
+                         For the Android 12+ launch screen, also add res/drawable/pka_branding (200x80dp) and
+                         res/values-v31/styles.xml with a theme (parent Theme.DeviceDefault.Light.NoActionBar)
+                         setting android:windowSplashScreenBrandingImage; give AndroidManifest.xml that theme,
+                         with a plain twin in res/values for Android 10 and 11. No second splash screen. -->
+                    <TextView
+                        android:id="@+id/about_by_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/about_by"
+                        android:textFontWeight="400"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/source_btn"
+                        style="?android:attr/borderlessButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="48dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:stateListAnimator="@null"
+                        android:text="Source code"
+                        android:textAllCaps="false"
+                        android:textFontWeight="600"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/privacy_btn"
+                        style="?android:attr/borderlessButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="48dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:stateListAnimator="@null"
+                        android:text="Privacy policy"
+                        android:textAllCaps="false"
+                        android:textFontWeight="600"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/licence_btn"
+                        style="?android:attr/borderlessButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="48dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:stateListAnimator="@null"
+                        android:text="Licence"
+                        android:textAllCaps="false"
+                        android:textFontWeight="600"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/donate_btn"
+                        style="?android:attr/borderlessButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="48dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:stateListAnimator="@null"
+                        android:text="Donate"
+                        android:textAllCaps="false"
+                        android:textFontWeight="600"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/uninstall_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/about_uninstall"
                         android:textFontWeight="400"
                         android:textSize="14sp" />
 

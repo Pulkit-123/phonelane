@@ -6,7 +6,7 @@ Some networks block services you need, for example a restricted Wi-Fi network th
 
 - **Laptop:** a Python script (macOS or Windows, standard library only) with a control page in your browser.
 - **Phone:** a small Android app (Android 10+) that relays the chosen connections over mobile data.
-- **No server, no account.** The two talk directly to each other on your local network.
+- **No server in between, no account.** The two talk directly to each other on your local network. Only a bug report you choose to send goes through a relay.
 
 > Check your network's acceptable-use rules before using this. You are responsible for how you use it.
 
@@ -79,7 +79,7 @@ You need:
 
 ### 1. Get the laptop part
 
-Download `PhoneLane-Mac.zip` or `PhoneLane-Windows.zip` from [Releases](../../releases/latest) and unzip it. It already contains the Android app.
+Download `PhoneLane-Mac.zip` or `PhoneLane-Windows.zip` from [Releases](../../releases/latest) and unzip it. It already contains the Android app. If you already have the app, its **Laptop** tab shows this address and has a **Send link to my laptop** button.
 
 ### 2. Start it
 
@@ -125,7 +125,7 @@ The Android app has three tabs in the bottom bar:
 
 - **Laptop:** relay status with **Start**/**Stop**, **Mobile data** (today's usage, **Route laptop sites over mobile data** switch, and a daily limit for laptops that aren't yours, once one is paired), and **Paired laptops**.
 - **Apps:** per-app **Private DNS** and **Mobile-data fallback** over a local VPN, with **All** / **On** filters, search, and a detail sheet for each app showing its monthly mobile and Wi-Fi usage. You can also toggle phone routing from the **Phone routing** Quick Settings tile, and PhoneLane recovers routing after a reboot or notifies you if another VPN takes over.
-- **Settings:** **Private DNS provider** (DoT hostname), **Phone routing usage** (monthly totals, optional monthly mobile data limit in MB, and **How phone routing works & privacy**), **Appearance** (Auto, Light, Sepia, Dark), **Check for updates**, and **Quit PhoneLane**.
+- **Settings:** **Private DNS provider** (DoT hostname), **Phone routing usage** (monthly totals, optional monthly mobile data limit in MB, and **How phone routing works & privacy**), **Appearance** (Auto, Light, Sepia, Dark), **About** (version, **Source code**, **Privacy policy**, **Licence**, **Donate**, **Check for updates**, **Report a bug**, and **Quit PhoneLane**).
 
 ### Sharing one phone
 
@@ -146,7 +146,13 @@ Relaying while Claude is busy cost roughly 4 to 5 percent battery an hour in one
 
 ## Reporting a bug
 
-Use **Report a bug** (app: **Settings**; laptop page: its own card). You see exactly what the report contains, with addresses, links and emails removed, then copy it into a [GitHub issue](https://github.com/Pulkit-123/phonelane/issues). Issues are public. See [PRIVACY.md](PRIVACY.md).
+Use **Report a bug** (app: **Settings**; laptop page: its own card). You see exactly what the report contains, with addresses, links and emails removed. Then choose:
+
+- **Send report:** it goes through a Cloudflare relay into the developer's private GitHub repository. No account needed.
+- **Open GitHub issue:** opens a [new issue](https://github.com/Pulkit-123/phonelane/issues) filled in with that text. Issues are public, need a GitHub account, and the text reaches GitHub when the page opens. A very long report is cut short there.
+- **Copy report:** to share it any other way.
+
+See [PRIVACY.md](PRIVACY.md).
 
 ## Updating
 
@@ -214,7 +220,11 @@ Then run `python3 mac/phonelane.py` (it works on Windows too, despite the folder
 
 ## Status
 
-Version 1.3.0, tested on an emulator. Earlier versions are in daily use on macOS with an Android phone. Not yet tried on a real Windows machine or other phone brands. Bug reports are welcome.
+Version 1.3.1, tested on an emulator. Earlier versions are in daily use on macOS with an Android phone. Not yet tried on a real Windows machine or other phone brands. Bug reports are welcome.
+
+## Support
+
+[Donate through GitHub Sponsors](https://github.com/sponsors/Pulkit-123).
 
 ## Licence
 

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import html
+import urllib.parse
 
-import bug_report
 import platform_support
 from control_script import CONTROL_SCRIPT_BODY
+from report_script import REPORT_SCRIPT_BODY
 from updater import VERSION
 from web_theme import (
     CONTROL_STYLE,
@@ -19,6 +20,14 @@ from web_theme import (
 )
 
 __all__ = ["render_control_page", "render_pair_page"]
+
+# The app's launcher icon (ic_launcher_foreground.xml), cropped to the part a launcher shows.
+FAVICON = "data:image/svg+xml," + urllib.parse.quote(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72">'
+    '<rect x="18" y="18" width="72" height="72" rx="16" fill="#1557B0"/>'
+    '<path fill="#fff" d="M42,26h24c2.2,0 4,1.8 4,4v48c0,2.2 -1.8,4 -4,4H42c-2.2,0 -4,-1.8 -4,-4V30'
+    'c0,-2.2 1.8,-4 4,-4zM43,34v38h22V34H43z"/>'
+    '<path fill="#fff" d="M54,40l9,10h-5.5v14h-7V50H45l9,-10z"/></svg>')
 
 
 def _stopped_message(is_windows: bool | None = None) -> str:
@@ -125,9 +134,14 @@ def _render_secondary_details() -> str:
         '      <p class="muted">Only the text below is sent. Addresses, links, emails and keys are removed, '
         "and no site names, laptop names or history are included. Check your note for people's names.</p>\n"
         '      <pre id="reportPreview" class="report-preview" aria-label="What will be sent"></pre>\n'
+        '      <p class="muted"><span id="reportCannotSend">PhoneLane cannot send reports yet. </span>'
+        '<span id="reportRelay" hidden>Send report goes through a Cloudflare relay into the developer\'s private '
+        "GitHub repository. The relay sees your IP address. </span>"
+        "GitHub issues are public and need a GitHub account. The text above reaches GitHub as soon as the page "
+        "opens. A very long report is cut short there; Copy report has all of it.</p>\n"
         '      <div class="action-row"><button id="reportSendBtn" class="secondary" type="button" hidden>Send report</button>'
-        '<button id="reportCopyBtn" class="secondary" type="button">Copy report</button>'
-        f'<a href="{bug_report.ISSUES_URL}" target="_blank" rel="noopener">Open a GitHub issue</a></div>\n'
+        '<a id="reportIssueLink" class="btn secondary" target="_blank" rel="noopener">Open GitHub issue</a>'
+        '<button id="reportCopyBtn" class="secondary" type="button">Copy report</button></div>\n'
         '      <p id="reportStatus" class="muted" role="status"></p>\n'
         "    </div>\n"
         "  </details>\n"
@@ -163,7 +177,8 @@ def render_control_page(
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-        f"<title>PhoneLane</title>\n<style>{CONTROL_STYLE}</style>\n"
+        f'<title>PhoneLane</title>\n<link rel="icon" href="{FAVICON}">\n'
+        f"<style>{CONTROL_STYLE}</style>\n"
         f"{THEME_INIT_SCRIPT}\n</head>\n<body>\n"
         '  <header class="header-bar"><h1>PhoneLane</h1>'
         f"{THEME_PICKER_HTML}</header>\n"
@@ -183,7 +198,8 @@ def render_control_page(
         f"{middle_cards}"
         f"{secondary_cards}"
         "  </main>\n"
+        '  <footer class="page-footer muted">by PKA Studios. <a href="https://github.com/sponsors/Pulkit-123" target="_blank" rel="noopener">Donate</a></footer>\n'
         f"<script>\nconst CSRF = {csrf_token!r};\nconst STOPPED_MESSAGE = {stopped_js};\n"
-        f"{THEME_BIND_SCRIPT}\n{script}\n{UPDATE_SCRIPT}\n</script>\n"
+        f"{THEME_BIND_SCRIPT}\n{script}\n{REPORT_SCRIPT_BODY}\n{UPDATE_SCRIPT}\n</script>\n"
         "</body>\n</html>\n"
     )

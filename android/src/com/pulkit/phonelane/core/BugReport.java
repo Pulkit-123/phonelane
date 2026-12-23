@@ -1,14 +1,26 @@
 package com.pulkit.phonelane.core;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UnsupportedEncodingException;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.Map;
 import java.util.regex.Pattern;
 
 /** Anonymised bug reports (Bug Button schema 1). Only the facts passed in and the scrubbed note are included. */
 public final class BugReport {
-    /** The relay address, ending in /report. Empty until one is set up: reports then cannot be sent. */
-    public static final String ENDPOINT = "";
+    /** The relay address, ending in /report. If empty, reports cannot be sent directly. */
+    public static final String ENDPOINT =
+            "https://bugbutton-relay.pka-studios.workers.dev/report";
     public static final String ISSUES_URL = "https://github.com/Pulkit-123/phonelane/issues/new";
     public static final int MAX_NOTE = 2000;
+    /** github.com refused links of about 7000 characters and up when tried on 23 Dec 2026. */
+    public static final int MAX_ISSUE_URL = 6000;
+    private static final String CUT = "\n[cut short: use Copy report for the full text]";
 
     private static final String[] RULES = {
         "[a-z][a-z0-9+.-]*://\\S+",                      // links
@@ -48,6 +60,45 @@ public final class BugReport {
             gap = ",\n    ";
         }
         return sb.append("\n  }\n}").toString();
+    }
+
+    /** A new-issue page filled with the report shown on screen; a long one is cut to fit the link. */
+    public static String issueUrl(String report) {
+        String url = link(report);
+        for (int keep = report.length(); url.length() > MAX_ISSUE_URL; ) {
+            keep -= Math.max(1, (url.length() - MAX_ISSUE_URL) / 9);
+            int end = Character.isHighSurrogate(report.charAt(keep - 1)) ? keep - 1 : keep;
+            url = link(report.substring(0, end) + CUT);
+        }
+        return url;
+    }
+
+    private static String link(String body) {
+        try {
+            return ISSUES_URL + "?title=" + URLEncoder.encode("PhoneLane bug report", "UTF-8")
+                    + "&body=" + URLEncoder.encode("```\n" + body + "\n```", "UTF-8");
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Uploads the report text. Returns only if the relay accepted it. */
+    public static void send(String endpoint, String report) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
+        String boundary = "phonelane" + Long.toHexString(new SecureRandom().nextLong());
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(15000);
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+        try (OutputStream out = conn.getOutputStream()) {
+            out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"report\"\r\n\r\n"
+                    + report + "\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        }
+        int code = conn.getResponseCode();
+        conn.disconnect();
+        if (code < 200 || code >= 300) {
+            throw new IOException("HTTP " + code);
+        }
     }
 
     private static String quote(String text) {

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import platform
 import contextlib
 import hmac
 import json
 import os
+import platform
 import re
 import socket
 import subprocess
@@ -22,62 +22,36 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-import phone_client
 import bug_report
+import phone_client
 import platform_support
 import updater
 from controller import DEFAULT_PORT, PhoneLaneController
 from pacing import PollPacer
 from phone_client import compute_pair_hmac
 from relay import DEFAULT_RELAY_PORT, RelayServer
+from request_fields import (
+    BodyTooLargeError,
+    opt_limit,
+    opt_str,
+    parse_proxy_port,
+    req_str,
+)
 from state_store import (
     get_state_dir,
     is_pid_alive,
-    read_pid_info as _read_pid_info,
     remove_pid_file,
     wait_for_pid_exit,
     write_pid_file,
 )
+from state_store import (
+    read_pid_info as _read_pid_info,
+)
 from templates import render_control_page, render_pair_page
-from traffic_rules import parse_limit_bytes
 
 LOCAL_CLIENTS = {"127.0.0.1", "::1"}
 _HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 _is_pid_alive = is_pid_alive
-
-
-class _BodyTooLargeError(ValueError):
-    """Raised when an HTTP POST body exceeds the size limit."""
-
-
-def _req_str(body: dict[str, Any], key: str) -> str:
-    val = body.get(key)
-    if not isinstance(val, str):
-        raise ValueError(f"{key} must be a string.")
-    return val
-
-
-def _opt_str(body: dict[str, Any], key: str) -> str | None:
-    val = body.get(key)
-    if val is not None and not isinstance(val, str):
-        raise ValueError(f"{key} must be a string.")
-    return val
-
-
-def _opt_limit(body: dict[str, Any], mb_key: str, bytes_key: str, present: bool = True) -> int | None:
-    if not present or (mb_key not in body and bytes_key not in body):
-        return None
-    return parse_limit_bytes(body.get(mb_key), body.get(bytes_key))
-
-
-def _parse_proxy_port(raw_port: Any) -> int | None:
-    if isinstance(raw_port, bool):
-        return None
-    try:
-        port = int(raw_port)
-    except (ValueError, TypeError):
-        return None
-    return port if 1 <= port <= 65535 else None
 
 
 def detect_lan_ip() -> str:
@@ -203,14 +177,14 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
         if length == 0:
             return {}
         if length > 65536:
-            raise _BodyTooLargeError("Request body too large")
+            raise BodyTooLargeError("Request body too large")
         data = json.loads(self.rfile.read(length).decode("utf-8"))
         return data if isinstance(data, dict) else {}
 
     def _read_json_or_respond(self) -> dict[str, Any] | None:
         try:
             return self._read_json_body()
-        except _BodyTooLargeError as exc:
+        except BodyTooLargeError as exc:
             self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": str(exc)})
             return None
         except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
@@ -291,7 +265,7 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
         body = self._read_json_or_respond()
         if body is None:
             return
-        proxy_port = _parse_proxy_port(body.get("proxy_port", 8765))
+        proxy_port = parse_proxy_port(body.get("proxy_port", 8765))
         if proxy_port is None:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid proxy_port"})
             return
@@ -359,21 +333,21 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             ctrl.update_timings(body.get("restore_delay_s"), body.get("reset_time_min"))
             return {"ok": True}
         if path == "/api/hosts/add":
-            raw_host = _req_str(body, "host")
+            raw_host = req_str(body, "host")
             exists, was_enabled = ctrl.traffic.has_custom_host(raw_host)
             host = ctrl.traffic.add_manual_host(raw_host)
             return {"ok": True, "host": host, "already_in_list": exists, "was_enabled": was_enabled}
         if path == "/api/hosts/toggle":
-            ctrl.traffic.toggle_host(_req_str(body, "host"), bool(body.get("enabled", True)))
+            ctrl.traffic.toggle_host(req_str(body, "host"), bool(body.get("enabled", True)))
             return {"ok": True}
         if path == "/api/hosts/remove":
-            ctrl.traffic.remove_host(_req_str(body, "host"))
+            ctrl.traffic.remove_host(req_str(body, "host"))
             return {"ok": True}
         if path == "/api/groups/toggle":
-            ctrl.traffic.toggle_group(_req_str(body, "group"), bool(body.get("enabled", True)))
+            ctrl.traffic.toggle_group(req_str(body, "group"), bool(body.get("enabled", True)))
             return {"ok": True}
         if path == "/api/groups/remove":
-            ctrl.traffic.remove_group(_req_str(body, "group"))
+            ctrl.traffic.remove_group(req_str(body, "group"))
             return {"ok": True}
         if path == "/api/limits":
             return self._handle_limits_post(ctrl, body)
@@ -384,23 +358,27 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _handle_report_post(ctrl: PhoneLaneController, path: str, body: dict[str, Any]) -> dict[str, Any]:
-        report_id = _opt_str(body, "id") or bug_report.new_id()
-        report = bug_report.build(report_id, updater.VERSION, f"{platform.system()} {platform.release()}",
-                                  _req_str(body, "note"), ctrl.get_status_snapshot())
         if path == "/api/report/send":
-            bug_report.send(report)
-        return {"ok": True, "report": report, "can_send": bool(bug_report.ENDPOINT)}
+            # Send what the person previewed, not a fresh snapshot that may have changed since.
+            bug_report.send(req_str(body, "text"))
+            return {"ok": True}
+        report_id = opt_str(body, "id") or bug_report.new_id()
+        report = bug_report.build(report_id, updater.VERSION, f"{platform.system()} {platform.release()}",
+                                  req_str(body, "note"), ctrl.get_status_snapshot())
+        text = bug_report.render(report)
+        return {"ok": True, "report": report, "text": text, "issue_url": bug_report.issue_url(text),
+                "can_send": bool(bug_report.ENDPOINT)}
 
     @staticmethod
     def _handle_limits_post(ctrl: PhoneLaneController, body: dict[str, Any]) -> dict[str, Any]:
-        site_host = _opt_str(body, "site_host")
-        group = _opt_str(body, "group")
+        site_host = opt_str(body, "site_host")
+        group = opt_str(body, "group")
         ctrl.traffic.update_limits(
-            daily_limit_bytes=_opt_limit(body, "daily_limit_mb", "daily_limit_bytes"),
+            daily_limit_bytes=opt_limit(body, "daily_limit_mb", "daily_limit_bytes"),
             site_host=site_host,
-            site_limit_bytes=_opt_limit(body, "site_limit_mb", "site_limit_bytes", site_host is not None),
+            site_limit_bytes=opt_limit(body, "site_limit_mb", "site_limit_bytes", site_host is not None),
             group=group,
-            group_limit_bytes=_opt_limit(body, "group_limit_mb", "group_limit_bytes", group is not None),
+            group_limit_bytes=opt_limit(body, "group_limit_mb", "group_limit_bytes", group is not None),
         )
         return {"ok": True}
 
@@ -409,7 +387,7 @@ def _start_watchdog(ctrl: PhoneLaneController, stop_event: threading.Event) -> t
     def tick() -> None:
         try:
             ctrl.watchdog_tick()
-        except Exception as exc:  # one bad tick (e.g. unreadable settings.json) must not end reconnecting
+        except Exception as exc:  # noqa: BLE001 - one bad tick (e.g. unreadable settings.json) must not end reconnecting
             print(f"PhoneLane check failed, will try again: {exc}", file=sys.stderr)
 
     def loop() -> None:

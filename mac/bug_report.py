@@ -9,13 +9,17 @@ import json
 import re
 import secrets
 import time
+import urllib.parse
 import urllib.request
 from typing import Any
 
-# The relay address, ending in /report. Empty until one is set up: reports then cannot be sent.
-ENDPOINT = ""
+# The relay address, ending in /report. If empty, reports cannot be sent directly.
+ENDPOINT = "https://bugbutton-relay.pka-studios.workers.dev/report"
 ISSUES_URL = "https://github.com/Pulkit-123/phonelane/issues/new"
 MAX_NOTE = 2000
+# github.com refused links of about 7000 characters and up when tried on 23 Dec 2026.
+MAX_ISSUE_URL = 6000
+_CUT = "\n[cut short: use Copy report for the full text]"
 
 _SCRUB = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
     r"[a-z][a-z0-9+.-]*://\S+",                      # links
@@ -58,16 +62,37 @@ def build(report_id: str, version: str, os_name: str, note: str, status: dict[st
     }
 
 
-def send(report: dict[str, Any], endpoint: str | None = None) -> None:
-    """Upload one report. Returns only if the relay accepted it; raises otherwise."""
+def render(report: dict[str, Any]) -> str:
+    """The exact text shown on screen, copied, sent and put in the GitHub link."""
+    return json.dumps(report, indent=2, ensure_ascii=False)
+
+
+def _link(body: str) -> str:
+    return ISSUES_URL + "?" + urllib.parse.urlencode(
+        {"title": "PhoneLane bug report", "body": f"```\n{body}\n```"}, errors="replace")
+
+
+def issue_url(text: str) -> str:
+    """A new-issue page filled with the report shown on screen; a long one is cut to fit the link."""
+    url, keep = _link(text), len(text)
+    while len(url) > MAX_ISSUE_URL:
+        keep -= max(1, (len(url) - MAX_ISSUE_URL) // 9)
+        url = _link(text[:keep] + _CUT)
+    return url
+
+
+def send(text: str, endpoint: str | None = None) -> None:
+    """Upload the report text shown on screen. Returns only if the relay accepted it; raises otherwise."""
     url = ENDPOINT if endpoint is None else endpoint
     if not url:
         raise RuntimeError("Reports cannot be sent yet. Copy the report and open a GitHub issue instead.")
     boundary = "phonelane" + secrets.token_hex(12)
     body = (f'--{boundary}\r\nContent-Disposition: form-data; name="report"\r\n\r\n'
-            f"{json.dumps(report)}\r\n--{boundary}--\r\n").encode()
+            f"{text}\r\n--{boundary}--\r\n").encode()
     request = urllib.request.Request(url, data=body, method="POST", headers={
         "Content-Type": f"multipart/form-data; boundary={boundary}", "User-Agent": "PhoneLane"})
-    with urllib.request.urlopen(request, timeout=15) as response:
-        if not 200 <= response.status < 300:
-            raise RuntimeError(f"The report was not accepted (HTTP {response.status}).")
+    try:
+        with urllib.request.urlopen(request, timeout=15):
+            pass  # urlopen raises for any refusal
+    except OSError as exc:
+        raise RuntimeError(f"Not sent: {exc}. You can copy it instead.") from exc

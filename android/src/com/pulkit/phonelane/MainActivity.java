@@ -163,6 +163,7 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         reportBugBtn = findViewById(R.id.report_bug_btn);
         reportBugBtn.setOnClickListener(v -> BugReportDialog.show(this, palette));
         updateStatusText = findViewById(R.id.update_status_text);
+        AboutCard.bind(this, updateStatusText);
         quitBtn = findViewById(R.id.quit_btn);
     }
 
@@ -421,6 +422,7 @@ public final class MainActivity extends Activity implements AppsTabHelper.Host, 
         }
         themeLabel.setTextColor(palette.text);
         versionText.setTextColor(palette.muted);
+        AboutCard.applyTheme(this, palette);
         checkUpdateBtn.setBackground(ThemePalette.focusableRect(
                 palette.surface, palette.border, palette.accentText, dp(12), dp(1), dp(2)));
         checkUpdateBtn.setTextColor(palette.accentText);

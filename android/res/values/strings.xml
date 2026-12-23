@@ -30,4 +30,9 @@
     <string name="vpn_settings_title">Phone routing usage</string>
     <string name="vpn_monthly_limit_label">Monthly mobile limit (MB)</string>
     <string name="vpn_privacy_info">How phone routing works and privacy</string>
+    <string name="laptop_help">On this phone alone, the Apps tab sends the apps you choose over mobile data.\n\nTo use a Mac or Windows laptop too, open this address on the laptop and download the laptop part:</string>
+    <string name="laptop_download_url" translatable="false">https://github.com/Pulkit-123/phonelane/releases/latest</string>
+    <string name="send_link">Send link to my laptop</string>
+    <string name="about_by" translatable="false">by PKA Studios</string>
+    <string name="about_uninstall">Uninstalling PhoneLane also removes its VPN setup from Android.</string>
 </resources>

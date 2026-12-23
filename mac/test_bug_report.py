@@ -1,5 +1,9 @@
+import threading
 import unittest
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
+from unittest import mock
 
 import bug_report
 import phonelane
@@ -28,11 +32,48 @@ class BugReportTests(unittest.TestCase):
         ctrl = SimpleNamespace(get_status_snapshot=lambda: {"paired": False})
         reply = phonelane.PhoneLaneHandler._handle_report_post(ctrl, "/api/report/preview", {"note": "broken"})
         self.assertEqual(reply["report"]["note"], "broken")
-        self.assertFalse(reply["can_send"])
+        self.assertTrue(reply["can_send"])
 
     def test_send_without_an_address_says_so(self):
         with self.assertRaisesRegex(RuntimeError, "cannot be sent yet"):
             bug_report.send({}, endpoint="")
+
+    def test_issue_link_carries_exactly_the_text_on_screen(self):
+        ctrl = SimpleNamespace(get_status_snapshot=lambda: {"paired": False})
+        reply = phonelane.PhoneLaneHandler._handle_report_post(
+            ctrl, "/api/report/preview", {"note": 'stops & "fails" #1 ?=+ me@example.com'})
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(reply["issue_url"]).query)
+        self.assertTrue(reply["issue_url"].startswith(bug_report.ISSUES_URL + "?"))
+        self.assertEqual(query["body"], [f"```\n{reply['text']}\n```"])
+        self.assertEqual(query["title"], ["PhoneLane bug report"])
+        self.assertNotIn("example.com", reply["issue_url"])
+
+    def test_a_long_report_is_cut_to_the_link_limit(self):
+        url = bug_report.issue_url("\U0001F600 broken " * 800)
+        self.assertLessEqual(len(url), bug_report.MAX_ISSUE_URL)
+        self.assertGreater(len(url), bug_report.MAX_ISSUE_URL - 200)
+        self.assertIn("cut short", urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["body"][0])
+
+    def test_send_posts_the_previewed_text_to_a_stub(self):
+        bodies = []
+
+        class Stub(BaseHTTPRequestHandler):
+            def do_POST(self):
+                bodies.append(self.rfile.read(int(self.headers["Content-Length"])).decode())
+                self.send_response(201)
+                self.end_headers()
+
+            def log_message(self, *_):
+                return
+
+        server = HTTPServer(("127.0.0.1", 0), Stub)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        url = f"http://127.0.0.1:{server.server_port}/report"
+        with mock.patch.object(bug_report, "ENDPOINT", url), mock.patch.dict("os.environ", {"no_proxy": "127.0.0.1"}):
+            phonelane.PhoneLaneHandler._handle_report_post(None, "/api/report/send", {"text": "what I saw"})
+        self.assertIn('name="report"\r\n\r\nwhat I saw\r\n--', bodies[0])
 
 
 if __name__ == "__main__":

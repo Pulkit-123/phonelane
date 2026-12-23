@@ -1,0 +1,4 @@
+Laptop tab shows how to get the Mac or Windows part, and can send the link.
+About section in Settings, with a Donate link.
+Report a bug can send directly or open a filled-in GitHub issue, shown to you first.
+Themed app icon on Android 13 and newer.

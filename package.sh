@@ -6,7 +6,7 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 D="${1:-$SRC/build/dist}"
 mkdir -p "$D"; D="$(cd "$D" && pwd)"
 rm -rf "$D/work" "$D"/PhoneLane-*.zip
-CORE="bug_report dns_client dns_relay dns_script dns_store dns_wire pacing control_script controller event_log phone_client phonelane platform_support qr_encode relay report_script request_fields state_store templates traffic_rules traffic_store updater watchdog web_theme"
+CORE="bug_report connection_log dns_client dns_relay dns_script dns_store dns_wire network_health pacing preset_codec profile_store control_script controller event_log phone_client phonelane platform_support qr_encode relay report_script request_fields state_store templates traffic_rules traffic_store updater upstream_store watchdog web_theme"
 for os in Mac Windows; do
   P="$D/work/PhoneLane-$os/PhoneLane"; mkdir -p "$P/mac" "$P/build"
   for m in $CORE; do cp "$SRC/mac/$m.py" "$P/mac/"; done

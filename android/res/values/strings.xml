@@ -23,7 +23,7 @@
     <string name="tab_apps">Apps</string>
     <string name="tab_settings">Settings</string>
     <string name="filter_all">All</string>
-    <string name="private_dns_provider_label">Private DNS provider</string>
+    <string name="private_dns_provider_label">DNS providers</string>
     <string name="private_dns_provider_hint">dns.google</string>
     <string name="search_apps_label">Search apps</string>
     <string name="tile_label">Phone routing</string>

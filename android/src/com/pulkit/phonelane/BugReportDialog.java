@@ -149,7 +149,7 @@ final class BugReportDialog {
         state.put("app_routing", VpnState.isRunning());
         state.put("paired_laptops", AppState.getConfig().getLaptops().size());
         state.put("apps_on", VpnState.getAllowedApps(activity).size());
-        state.put("private_dns_set", !VpnState.getProviderHost(activity).isEmpty());
+        state.put("private_dns_set", VpnState.hasAnyPrivateDnsApp(activity));
         state.put("sharing_error", AppState.getLastError());
         state.put("routing_error", VpnState.getLastError());
         return BugReport.toJson(id, UpdateHelper.installedVersionName(activity),

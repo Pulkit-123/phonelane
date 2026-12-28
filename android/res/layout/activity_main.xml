@@ -453,54 +453,15 @@
                         android:id="@+id/vpn_provider_label"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:labelFor="@id/vpn_provider_input"
                         android:text="@string/private_dns_provider_label"
                         android:textFontWeight="600"
                         android:textSize="16sp" />
 
                     <LinearLayout
+                        android:id="@+id/dns_providers_body"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <EditText
-                            android:id="@+id/vpn_provider_input"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:hint="@string/private_dns_provider_hint"
-                            android:inputType="textUri"
-                            android:minHeight="48dp"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="12dp"
-                            android:singleLine="true"
-                            android:textFontWeight="400"
-                            android:textSize="14sp" />
-
-                        <Button
-                            android:id="@+id/vpn_save_provider_btn"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:minHeight="48dp"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
-                            android:stateListAnimator="@null"
-                            android:text="@string/save_limit"
-                            android:textAllCaps="false"
-                            android:textFontWeight="600"
-                            android:textSize="14sp" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/vpn_provider_hint_text"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:textFontWeight="400"
-                        android:textSize="14sp" />
+                        android:orientation="vertical" />
                 </LinearLayout>
 
                 <LinearLayout

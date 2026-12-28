@@ -42,6 +42,10 @@ public final class PhoneTileService extends TileService {
         if (action == VpnLifecyclePolicy.TileAction.TURN_OFF) {
             startService(new Intent(this, PhoneVpnService.class).setAction(PhoneVpnService.ACTION_STOP));
         } else if (action == VpnLifecyclePolicy.TileAction.TURN_ON) {
+            if (PrivateDnsWarning.isAndroidHostnameMode(this)) {
+                openAppsTab(true);
+                return;
+            }
             try {
                 startForegroundService(new Intent(this, PhoneVpnService.class));
             } catch (RuntimeException e) {
@@ -50,7 +54,7 @@ public final class PhoneTileService extends TileService {
                 updateTileState(false);
             }
         } else {
-            openAppsTab();
+            openAppsTab(false);
         }
     }
 
@@ -66,9 +70,10 @@ public final class PhoneTileService extends TileService {
     }
 
     @SuppressWarnings("deprecation")
-    private void openAppsTab() {
+    private void openAppsTab(boolean showPrivateDnsWarning) {
         Intent intent = new Intent(this, MainActivity.class)
                 .putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_APPS)
+                .putExtra(MainActivity.EXTRA_SHOW_PRIVATE_DNS_WARNING, showPrivateDnsWarning)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         if (Build.VERSION.SDK_INT >= 34) {
             PendingIntent pi = PendingIntent.getActivity(

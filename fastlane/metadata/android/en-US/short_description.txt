@@ -1,1 +1,1 @@
-Keep chosen apps working when a Wi-Fi network blocks them
+Per-app Private DNS (DoH/DoT) and mobile-data fallback for restricted Wi-Fi

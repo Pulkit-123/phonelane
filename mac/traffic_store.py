@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from phone_client import probe_direct_tls
+from relay import RelayPolicyHooks
 from state_store import save_json_dict
 from traffic_rules import (
     AUTO_DETECT_FAIL_THRESHOLD,
@@ -38,8 +39,6 @@ from traffic_rules import (
     normalize_host,
     validate_timings,
 )
-
-from relay import RelayPolicyHooks
 
 
 class TrafficPolicyManager:

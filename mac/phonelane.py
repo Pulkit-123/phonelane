@@ -30,6 +30,7 @@ from controller import DEFAULT_PORT, PhoneLaneController
 from dns_store import dispatch_dns_post
 from pacing import PollPacer
 from phone_client import compute_pair_hmac
+from relay import DEFAULT_RELAY_PORT, RelayServer
 from request_fields import (
     BodyTooLargeError,
     opt_limit,
@@ -46,8 +47,6 @@ from state_store import (
 )
 from state_store import read_pid_info as _read_pid_info
 from templates import render_control_page, render_pair_page
-
-from relay import DEFAULT_RELAY_PORT, RelayServer
 
 LOCAL_CLIENTS = {"127.0.0.1", "::1"}
 _HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
@@ -248,6 +247,14 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
         elif path == "/api/status":
             snapshot = ctrl.get_status_snapshot()
             self._send_json(HTTPStatus.OK, {**snapshot, "lan_ip": self.server.lan_ip})
+        elif path == "/api/inspector":
+            self._send_json(HTTPStatus.OK, {"ok": True, "entries": ctrl.inspector.snapshot(40)})
+        elif path == "/api/preset/export":
+            self._send_json(HTTPStatus.OK, ctrl.export_preset())
+        elif path == "/api/profiles":
+            self._send_json(HTTPStatus.OK, {"ok": True, "profiles": ctrl.profiles.list_profiles()})
+        elif path == "/api/upstreams":
+            self._send_json(HTTPStatus.OK, {"ok": True, **ctrl.upstreams.status_fields()})
         else:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
 
@@ -355,6 +362,41 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             return self._handle_limits_post(ctrl, body)
         if path == "/api/log/clear":
             ctrl.traffic.clear_log()
+            return {"ok": True}
+        if path == "/api/inspector/clear":
+            ctrl.inspector.clear()
+            return {"ok": True}
+        if path == "/api/health-check":
+            return ctrl.run_health_check(opt_str(body, "host"))
+        if path == "/api/preset/import":
+            return ctrl.import_preset(req_str(body, "text"), preview_only=bool(body.get("preview", True)))
+        if path == "/api/profiles/save":
+            dns_fields = ctrl.dns.status_fields()
+            rec = ctrl.profiles.save_profile(
+                req_str(body, "name"),
+                ssid=opt_str(body, "ssid"),
+                dns_enabled=bool(dns_fields.get("dns_enabled", False)),
+                mobile_enabled=bool(ctrl.state.get("active", False)),
+                browser_proxy=bool(ctrl.state.get("browser_proxy", False)),
+                site_providers=dict(dns_fields.get("site_providers", {})),
+            )
+            return {"ok": True, "profile": rec}
+        if path == "/api/profiles/apply":
+            return ctrl.apply_profile(req_str(body, "name"))
+        if path == "/api/profiles/delete":
+            return {"ok": True, "deleted": ctrl.profiles.delete_profile(req_str(body, "name"))}
+        if path == "/api/upstream/add":
+            rec = ctrl.upstreams.add_upstream(
+                req_str(body, "name"),
+                req_str(body, "scheme"),
+                req_str(body, "host"),
+                body.get("port"),
+            )
+            return {"ok": True, "upstream": rec}
+        if path == "/api/upstream/remove":
+            return {"ok": True, "removed": ctrl.upstreams.remove_upstream(req_str(body, "id"))}
+        if path == "/api/upstream/assign":
+            ctrl.upstreams.assign_site(req_str(body, "host"), opt_str(body, "id"))
             return {"ok": True}
         return None
 

@@ -150,7 +150,7 @@ public final class StressTests {
         final int sessions = 150;
         ExecutorService serverPool = Executors.newCachedThreadPool();
         ExecutorService clientPool = Executors.newFixedThreadPool(50);
-        try (ServerSocket echo = new ServerSocket(0)) {
+        try (ServerSocket echo = new ServerSocket(0, 256)) {
             StressTestSupport.startMultiEcho(echo, serverPool);
             int echoPort = echo.getLocalPort();
             ProxyConfig config = new ProxyConfig(0);
@@ -183,7 +183,7 @@ public final class StressTests {
         ExecutorService pool = Executors.newCachedThreadPool();
         BlockingQueue<byte[]> tunOut = new LinkedBlockingQueue<>();
         List<Socket> created = new CopyOnWriteArrayList<>();
-        try (ServerSocket echo = new ServerSocket(0)) {
+        try (ServerSocket echo = new ServerSocket(0, 256)) {
             StressTestSupport.startMultiEcho(echo, pool);
             int port = echo.getLocalPort();
             TcpForwarder.NetworkOps ops = StressTestSupport.simpleTcpOps(created, false);

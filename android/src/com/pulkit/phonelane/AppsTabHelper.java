@@ -1,7 +1,6 @@
 package com.pulkit.phonelane;
 
 import android.app.Activity;
-import android.app.Dialog;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
@@ -11,18 +10,13 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
-import com.pulkit.phonelane.core.DnsHostname;
 import com.pulkit.phonelane.core.UiFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,8 +27,6 @@ final class AppsTabHelper {
         void onToggleVpn();
 
         void onRebuildVpnIfRunning();
-
-        void onOpenSettingsForDns();
     }
 
     private final Activity activity;
@@ -210,6 +202,8 @@ final class AppsTabHelper {
         if (VpnState.isRunning()) {
             String path = VpnState.getLastDnsPath();
             sb.append("Site lookups: ").append("Idle".equals(path) ? "none yet" : path).append('\n');
+        } else {
+            sb.append("Applies when you press Start\n");
         }
         sb.append("Mobile: ").append(UiFormat.formatBytes(mobileBytes))
                 .append(", Wi-Fi: ").append(UiFormat.formatBytes(wifiBytes));
@@ -219,7 +213,10 @@ final class AppsTabHelper {
                     .append(" (last ").append(VpnState.getStats().getLastBlockedHost()).append(")");
         }
         if (VpnState.isMonthlyLimitReached(activity)) {
-            sb.append("\nMobile limit reached");
+            sb.append("\nMobile limit reached; lookups use Wi-Fi only");
+        }
+        if (PrivateDnsWarning.isAndroidHostnameMode(activity)) {
+            sb.append('\n').append(PrivateDnsWarning.WARNING_TEXT);
         }
         return sb.toString();
     }
@@ -258,159 +255,18 @@ final class AppsTabHelper {
         if (palette == null) {
             return;
         }
-        Dialog dialog = new Dialog(activity);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        ScrollView scroll = new ScrollView(activity); // large text can make the sheet taller than the screen
-        scroll.addView(buildSheetContent(dialog, app));
-        dialog.setContentView(scroll);
-        Window w = dialog.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT);
-            w.setGravity(Gravity.BOTTOM);
-        }
-        dialog.setOnDismissListener(d -> {
-            refreshStatus();
-            refreshListAndCounts();
-        });
-        dialog.show();
-    }
-
-    private LinearLayout buildSheetContent(Dialog dialog, AppListHelper.AppEntry app) {
-        LinearLayout sheet = new LinearLayout(activity);
-        sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setPadding(dp(24), dp(24), dp(24), dp(24));
-        sheet.setBackground(ThemePalette.roundedRect(palette.surface, dp(24)));
-
-        LinearLayout header = new LinearLayout(activity);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-
-        ImageView icon = new ImageView(activity);
-        icon.setImageDrawable(app.icon);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        iconLp.setMarginEnd(dp(12));
-        header.addView(icon, iconLp);
-
-        LinearLayout titles = new LinearLayout(activity);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        TextView name = new TextView(activity);
-        name.setText(app.label);
-        name.setTextSize(20);
-        name.setTypeface(ThemePalette.fontWeight(true));
-        name.setTextColor(palette.text);
-        titles.addView(name);
-
-        TextView pkg = new TextView(activity);
-        pkg.setText(app.packageName);
-        pkg.setTextSize(14);
-        pkg.setTypeface(ThemePalette.fontWeight(false));
-        pkg.setTextColor(palette.muted);
-        titles.addView(pkg);
-        header.addView(titles, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        sheet.addView(header);
-        addSheetUsageLine(sheet, app.packageName);
-
-        String hostName = VpnState.getProviderHost(activity);
-        boolean providerSet = !hostName.isEmpty() && DnsHostname.isValid(hostName);
-        addSheetSwitch(sheet, "Private DNS",
-                "Send this app's DNS lookups over encrypted Private DNS.",
-                VpnState.isPrivateDnsApp(activity, app.packageName),
-                providerSet,
-                checked -> {
-                    VpnState.setPrivateDnsApp(activity, app.packageName, checked);
+        AppSheetDialog.show(
+                activity,
+                palette,
+                app,
+                () -> {
                     refreshStatus();
                     host.onRebuildVpnIfRunning();
-                });
-
-        if (!providerSet) {
-            Button goSettings = new Button(activity, null, android.R.attr.borderlessButtonStyle);
-            goSettings.setText("Set Private DNS provider in Settings");
-            goSettings.setAllCaps(false);
-            goSettings.setTextSize(14);
-            goSettings.setTypeface(ThemePalette.fontWeight(true));
-            goSettings.setTextColor(palette.accentText);
-            goSettings.setBackground(ThemePalette.focusableRect(
-                    palette.surface, 0, palette.accentText, dp(8), 0, dp(2)));
-            goSettings.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            goSettings.setPadding(0, dp(4), dp(12), dp(4));
-            goSettings.setMinHeight(dp(48));
-            goSettings.setStateListAnimator(null);
-            goSettings.setOnClickListener(v -> {
-                dialog.dismiss();
-                host.onOpenSettingsForDns();
-            });
-            sheet.addView(goSettings);
-        }
-
-        addSheetSwitch(sheet, "Mobile-data fallback",
-                "Retry on mobile data if Wi-Fi blocks or drops connections.",
-                VpnState.isFallbackApp(activity, app.packageName),
-                true,
-                checked -> {
-                    VpnState.setFallbackApp(activity, app.packageName, checked);
+                },
+                () -> {
                     refreshStatus();
-                    host.onRebuildVpnIfRunning();
+                    refreshListAndCounts();
                 });
-        Button done = LaptopRowHelper.buildCancelDialogButton(activity, palette);
-        done.setText("Done");
-        done.setTextColor(palette.accentText);
-        done.setBackground(ThemePalette.focusableRect(
-                palette.surface, palette.border, palette.accentText, dp(8), dp(1), dp(2)));
-        done.setOnClickListener(v -> dialog.dismiss());
-        sheet.addView(done, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
-        return sheet;
-    }
-
-    private void addSheetUsageLine(LinearLayout sheet, String packageName) {
-        long mobile = VpnState.getAppMonthlyMobileBytes(activity, packageName);
-        long wifi = VpnState.getAppMonthlyWifiBytes(activity, packageName);
-        TextView usage = new TextView(activity);
-        usage.setText("This month: Mobile " + UiFormat.formatBytes(mobile)
-                + ", Wi-Fi " + UiFormat.formatBytes(wifi));
-        usage.setTextSize(14);
-        usage.setTypeface(ThemePalette.fontWeight(false));
-        usage.setTextColor(palette.muted);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(12);
-        sheet.addView(usage, lp);
-    }
-
-    private interface SwitchHandler {
-        void onToggle(boolean checked);
-    }
-
-    private void addSheetSwitch(
-            LinearLayout parent,
-            String title,
-            String explanation,
-            boolean checked,
-            boolean enabled,
-            SwitchHandler handler) {
-        Switch sw = new Switch(activity);
-        sw.setText(title);
-        sw.setTextSize(16);
-        sw.setTypeface(ThemePalette.fontWeight(false));
-        sw.setTextColor(enabled ? palette.text : palette.muted);
-        sw.setEnabled(enabled);
-        sw.setChecked(checked);
-        sw.setMinHeight(dp(48));
-        LaptopRowHelper.tintSwitch(sw, palette);
-        sw.setOnCheckedChangeListener((b, isChecked) -> handler.onToggle(isChecked));
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        swLp.topMargin = dp(16);
-        parent.addView(sw, swLp);
-
-        TextView desc = new TextView(activity);
-        desc.setText(explanation);
-        desc.setTextSize(14);
-        desc.setTypeface(ThemePalette.fontWeight(false));
-        desc.setTextColor(palette.muted);
-        parent.addView(desc);
     }
 
     private static final class ViewHolder {
@@ -457,8 +313,9 @@ final class AppsTabHelper {
                 styleBadge(vh.dnsBadge);
                 styleBadge(vh.dataBadge);
             }
-            vh.dnsBadge.setVisibility(
-                    VpnState.isPrivateDnsApp(activity, app.packageName) ? View.VISIBLE : View.GONE);
+            String dnsBadgeText = VpnState.getAppProviderBadge(activity, app.packageName);
+            vh.dnsBadge.setText(dnsBadgeText);
+            vh.dnsBadge.setVisibility(dnsBadgeText.isEmpty() ? View.GONE : View.VISIBLE);
             vh.dataBadge.setVisibility(
                     VpnState.isFallbackApp(activity, app.packageName) ? View.VISIBLE : View.GONE);
             return row;
@@ -484,7 +341,9 @@ final class AppsTabHelper {
             row.addView(name, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            TextView dnsBadge = createBadge("DNS");
+            TextView dnsBadge = createBadge("");
+            dnsBadge.setMaxWidth(dp(140));
+            dnsBadge.setEllipsize(TextUtils.TruncateAt.END);
             TextView dataBadge = createBadge("Fallback");
             LinearLayout.LayoutParams dnsLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -517,6 +376,7 @@ final class AppsTabHelper {
             TextView badge = new TextView(activity);
             badge.setText(text);
             badge.setTextSize(14);
+            badge.setSingleLine(true);
             badge.setTypeface(ThemePalette.fontWeight(true));
             badge.setPadding(dp(8), dp(4), dp(8), dp(4));
             return badge;

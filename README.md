@@ -1,8 +1,8 @@
 # PhoneLane
 
-Send only the blocked sites through your Android phone's mobile data. Everything else stays on Wi-Fi.
+Control which network channel and Private DNS each app or website uses.
 
-Some networks block services you need, for example a restricted Wi-Fi network that breaks `api.anthropic.com` with certificate errors. A full hotspot fixes that, but it moves *all* your traffic onto mobile data. PhoneLane moves only the hosts you choose.
+Restricted Wi-Fi networks often block or intercept specific sites (for example, `api.anthropic.com` failing certificate checks on campus Wi-Fi) or restrict DNS lookups. A full hotspot or VPN moves *all* your traffic. PhoneLane lets you choose the exact route per app or website—normal Wi-Fi, Private DNS (DoH or DoT), or your Android phone's mobile data.
 
 - **Laptop:** a Python script (macOS or Windows, standard library only) with a control page in your browser.
 - **Phone:** a small Android app (Android 10+) that relays the chosen connections over mobile data.
@@ -120,6 +120,8 @@ Leave the terminal window open. A control page opens in your browser.
 | Blocked-site detection | With browser routing on, sites that keep failing are listed **unticked**, so they use no mobile data until you approve them. |
 | Grouping | Related hosts (`poki.com`, `poki-cdn.com`) share one tick, total and limit. |
 | Data limits | A daily total and a per-site limit, in MB. Claude hosts are exempt unless you give them their own limit. |
+| Network health & inspector | Check whether plain DNS, DoT (`:853`), DoH, and TLS work on this network, and inspect recent routing decisions with one-tap **Use phone**. |
+| Shareable presets | Export or import saved providers and site rules as JSON (no pairing keys or device details). |
 | Logs | What was blocked, and what PhoneLane did. |
 
 ### Phone app screens
@@ -127,8 +129,8 @@ Leave the terminal window open. A control page opens in your browser.
 The Android app has three tabs in the bottom bar:
 
 - **Laptop:** relay status with **Start**/**Stop**, **Mobile data** (today's usage, **Route laptop sites over mobile data** switch, and a daily limit for laptops that aren't yours, once one is paired), and **Paired laptops**.
-- **Apps:** per-app **Private DNS** and **Mobile-data fallback** over a local VPN, with **All** / **On** filters, search, and a detail sheet for each app showing its monthly mobile and Wi-Fi usage. You can also toggle phone routing from the **Phone routing** Quick Settings tile, and PhoneLane recovers routing after a reboot or notifies you if another VPN takes over.
-- **Settings:** **Private DNS provider** (DoT hostname), **Phone routing usage** (monthly totals, optional monthly mobile data limit in MB, and **How phone routing works & privacy**), **Appearance** (Auto, Light, Sepia, Dark), **About PhoneLane**, **Report a bug**, and **Quit PhoneLane**. About is its own screen: version, **Check for updates**, **Source code**, **Licence**, **Privacy policy**, **Donate** and **Contact**.
+- **Apps:** per-app **Private DNS** (pick a saved provider per app, or leave it on the network's DNS) and **Mobile-data fallback** over a local VPN, with **All** / **On** filters, search, provider-name badges, and a detail sheet for each app showing its monthly mobile and Wi-Fi usage. When Android's own Private DNS is set to a hostname, PhoneLane warns you on **Start** so you can switch it to Automatic. You can also toggle phone routing from the **Phone routing** Quick Settings tile, and PhoneLane recovers routing after a reboot or notifies you if another VPN takes over.
+- **Settings:** **DNS providers** (Cloudflare, Google and Quad9 are built in; add `https://...` DNS-over-HTTPS or hostname DNS-over-TLS providers, run **Test** per row, remove added ones with **Undo**), **Phone routing usage** (monthly totals, optional monthly mobile data limit in MB, and **How phone routing works & privacy**), **Appearance** (Auto, Light, Sepia, Dark), **About PhoneLane**, **Report a bug**, and **Quit PhoneLane**. About is its own screen: version, **Check for updates**, **Source code**, **Licence**, **Privacy policy**, **Donate** and **Contact**.
 
 ### Sharing one phone
 
@@ -162,7 +164,11 @@ See [PRIVACY.md](PRIVACY.md).
 Both the laptop control page (under **Pairing QR & controls**) and the Android app (**Settings** tab) have a **Check for updates** button. Updates are only checked when you click it.
 
 - **From 1.0:** install 1.1 by hand once, because 1.0 did not have the update button.
-- **Android signing key:** Android only accepts an update signed with the same key, so an APK you built locally cannot update a release APK without uninstalling first.
+- **Android signing key:** Starting with **1.4.0**, release APKs are signed with a dedicated release key (earlier builds used a debug key). Upgrading from 1.3.2 or earlier requires uninstalling once first. Android only accepts updates signed with the same key, so a locally built APK cannot update a release APK without uninstalling first.
+
+## Install on Android via Obtainium
+
+Add `https://github.com/Pulkit-123/phonelane` in [Obtainium](https://obtainium.imranr.dev/) to install and receive updates straight from GitHub Releases.
 
 ## What it changes on your laptop
 
@@ -186,7 +192,8 @@ A small watchdog process restores these if the script is killed. After a power c
 ## Phone routing limits
 
 - Android allows only one active VPN at a time, so PhoneLane's phone routing cannot run alongside another VPN app.
-- Private DNS uses DNS-over-TLS (port 853) only (no DoH yet): if a network blocks port 853 on both Wi-Fi and mobile data, lookups fail with `SERVFAIL`.
+- Private DNS supports DNS-over-HTTPS (`https://...`, port 443) and DNS-over-TLS (bare hostname, port 853). If a network blocks the chosen provider on both Wi-Fi and mobile data, lookups fail with `SERVFAIL` (never silently falling back to plain DNS). If Android's own Private DNS is set to a hostname, per-app choices may not apply.
+- When apps in the tunnel do not all share the same DNS choice, PhoneLane sets answer TTLs to 0 so Android does not reuse one app's cached answer for another.
 - IPv6 is not routed by the local VPN.
 - For apps with mobile-data fallback on, PhoneLane makes test TLS connections (no app data) to sites those apps open, over Wi-Fi and, if that fails, over mobile data.
 - HTTPS block pages served with a valid certificate cannot be detected.
@@ -223,7 +230,7 @@ Then run `python3 mac/phonelane.py` (it works on Windows too, despite the folder
 
 ## Status
 
-Version 1.3.2, tested on an emulator and a Pixel phone. Earlier versions are in daily use on macOS with an Android phone. Not yet tried on other phone brands. Bug reports are welcome.
+Version 1.4.0: adds per-site and per-app Private DNS (DoH and DoT), live connection inspector, network health check, shareable JSON presets, domain rule overrides, network profiles, and upstream HTTP/SOCKS5 proxy channels (laptop).
 
 ## Support
 

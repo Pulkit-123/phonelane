@@ -21,9 +21,8 @@ from phonelane import (
     write_pid_file,
 )
 from phonelane_test_helpers import PhoneLaneTestCase
-from state_store import save_json_dict
-
 from relay import RelayServer, RelayTarget
+from state_store import save_json_dict
 
 
 def _ok_status(_ip: str, _port: int, _token: str) -> dict[str, object]:

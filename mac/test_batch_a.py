@@ -10,6 +10,7 @@ import urllib.request
 
 from phonelane import PhoneLaneServer
 from phonelane_test_helpers import PhoneLaneTestCase
+from relay import RelayServer
 from test_round3 import _make_test_cert, _start_fake_tls_phone
 from traffic_rules import (
     AUTO_DETECT_MIN_SPAN_SECS,
@@ -18,8 +19,6 @@ from traffic_rules import (
     host_group_name,
     is_ip_address,
 )
-
-from relay import RelayServer
 
 
 class BatchATests(PhoneLaneTestCase):

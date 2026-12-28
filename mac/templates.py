@@ -186,6 +186,34 @@ def _render_secondary_details() -> str:
         '      <ul id="eventLog" class="log-list"></ul>\n'
         "    </div>\n"
         "  </details>\n"
+        '  <details id="inspectorCard" class="card">\n'
+        "    <summary>Recent connections &amp; network health</summary>\n"
+        '    <div class="details-body">\n'
+        '      <div class="field-grid">\n'
+        '        <div class="field-box"><label class="field-label" for="healthHostInput">Site to check (optional)</label>'
+        '<input id="healthHostInput" type="text" placeholder="example.com"></div>\n'
+        '        <button id="healthCheckBtn" class="secondary" type="button">Check network</button>\n'
+        "      </div>\n"
+        '      <p id="healthVerdict" class="muted" role="status"></p>\n'
+        '      <ul id="healthResults" class="log-list"></ul>\n'
+        '      <div class="log-head"><strong>Recent connections</strong> '
+        '<button id="refreshInspectorBtn" class="secondary" type="button">Refresh</button></div>\n'
+        '      <ul id="inspectorList" class="log-list"></ul>\n'
+        "    </div>\n"
+        "  </details>\n"
+        '  <details id="presetCard" class="card">\n'
+        "    <summary>Share preset (JSON)</summary>\n"
+        '    <div class="details-body">\n'
+        '      <p class="muted">Export or import saved providers and site rules. Pairing keys and device details are never included.</p>\n'
+        '      <div class="action-row"><button id="exportPresetBtn" class="secondary" type="button">Export current preset</button></div>\n'
+        '      <label class="field-label" for="presetJsonInput">Preset JSON</label>\n'
+        '      <textarea id="presetJsonInput" rows="6"></textarea>\n'
+        '      <div class="action-row"><button id="previewPresetBtn" class="secondary" type="button">Preview</button>'
+        '<button id="applyPresetBtn" class="secondary" type="button">Import</button></div>\n'
+        '      <p id="presetStatus" class="muted" role="status"></p>\n'
+        '      <p id="presetError" class="field-error" role="alert"></p>\n'
+        "    </div>\n"
+        "  </details>\n"
     )
 
 
@@ -250,6 +278,43 @@ def render_control_page(
         "  </main>\n"
         '  <footer class="page-footer muted">Made by PKA Studios. <a href="https://github.com/sponsors/Pulkit-123" target="_blank" rel="noopener">Donate</a></footer>\n'
         f"<script>\nconst CSRF = {csrf_token!r};\nconst STOPPED_MESSAGE = {stopped_js};\n"
-        f"{THEME_BIND_SCRIPT}\n{DNS_SCRIPT_BODY}\n{script}\n{REPORT_SCRIPT_BODY}\n{UPDATE_SCRIPT}\n</script>\n"
+        f"{THEME_BIND_SCRIPT}\n{DNS_SCRIPT_BODY}\n{script}\n{REPORT_SCRIPT_BODY}\n{UPDATE_SCRIPT}\n"
+        "(function(){\n"
+        "  function byId(id){return document.getElementById(id);}\n"
+        "  async function postJson(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({csrf:CSRF},body||{}))});return {ok:r.ok,data:await r.json()};}\n"
+        "  async function loadInspector(){\n"
+        "    const list=byId('inspectorList'); if(!list) return;\n"
+        "    const r=await fetch('/api/inspector'); const d=await r.json();\n"
+        "    list.innerHTML='';\n"
+        "    (d.entries||[]).forEach(function(e){\n"
+        "      const li=document.createElement('li');\n"
+        "      const txt=document.createElement('span');\n"
+        "      txt.textContent=e.host+' ['+e.channel+'] '+e.result+(e.matched_rule?' ('+e.matched_rule+')':'');\n"
+        "      li.appendChild(txt);\n"
+        "      if(e.channel!=='phone'){\n"
+        "        const b=document.createElement('button'); b.type='button'; b.className='secondary'; b.textContent='Use phone';\n"
+        "        b.onclick=async function(){await postJson('/api/hosts/add',{host:e.host}); await loadInspector();};\n"
+        "        li.appendChild(document.createTextNode(' ')); li.appendChild(b);\n"
+        "      }\n"
+        "      list.appendChild(li);\n"
+        "    });\n"
+        "    if(!(d.entries||[]).length){const li=document.createElement('li');li.className='muted';li.textContent='No connections recorded yet.';list.appendChild(li);}\n"
+        "  }\n"
+        "  const refBtn=byId('refreshInspectorBtn'); if(refBtn) refBtn.onclick=loadInspector;\n"
+        "  const inspCard=byId('inspectorCard'); if(inspCard) inspCard.addEventListener('toggle',function(){if(inspCard.open) loadInspector();});\n"
+        "  const hcBtn=byId('healthCheckBtn');\n"
+        "  if(hcBtn) hcBtn.onclick=async function(){\n"
+        "    hcBtn.disabled=true; byId('healthVerdict').textContent='Checking...';\n"
+        "    try{const res=await postJson('/api/health-check',{host:(byId('healthHostInput').value||'').trim()});\n"
+        "      byId('healthVerdict').textContent=res.data.verdict||res.data.error||'Check failed.';\n"
+        "      const ul=byId('healthResults'); ul.innerHTML='';\n"
+        "      (res.data.checks||[]).forEach(function(c){const li=document.createElement('li');li.textContent=c.name+': '+(c.ok?'OK':'Failed')+' ('+c.detail+')';ul.appendChild(li);});\n"
+        "    }finally{hcBtn.disabled=false;}\n"
+        "  };\n"
+        "  const expBtn=byId('exportPresetBtn'), preBtn=byId('previewPresetBtn'), appBtn=byId('applyPresetBtn');\n"
+        "  if(expBtn) expBtn.onclick=async function(){const r=await fetch('/api/preset/export');const d=await r.json();byId('presetJsonInput').value=JSON.stringify(d,null,2);byId('presetStatus').textContent='Preset exported below.';byId('presetError').textContent='';};\n"
+        "  if(preBtn) preBtn.onclick=async function(){byId('presetError').textContent='';const res=await postJson('/api/preset/import',{text:byId('presetJsonInput').value,preview:true});if(!res.ok){byId('presetError').textContent=res.data.error||'Invalid preset.';return;}byId('presetStatus').textContent='Ready: '+(res.data.providers||[]).length+' provider(s), '+(res.data.sites||[]).length+' site(s). Skipped: '+(res.data.skipped||[]).length;};\n"
+        "  if(appBtn) appBtn.onclick=async function(){byId('presetError').textContent='';const res=await postJson('/api/preset/import',{text:byId('presetJsonInput').value,preview:false});if(!res.ok){byId('presetError').textContent=res.data.error||'Import failed.';return;}byId('presetStatus').textContent='Imported '+res.data.added_providers+' provider(s) and '+res.data.added_sites+' site(s).';};\n"
+        "})();\n</script>\n"
         "</body>\n</html>\n"
     )

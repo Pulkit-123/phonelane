@@ -15,12 +15,11 @@ from typing import ClassVar
 
 from phonelane import write_pid_file
 from phonelane_test_helpers import PhoneLaneTestCase
+from relay import RelayServer, _build_plain_request
 from state_store import save_json_dict
 from templates import render_control_page
 from test_round3 import _make_test_cert, _start_echo_server, _start_fake_tls_phone
 from watchdog import recover_if_needed
-
-from relay import RelayServer, _build_plain_request
 
 
 class BatchBTests(PhoneLaneTestCase):

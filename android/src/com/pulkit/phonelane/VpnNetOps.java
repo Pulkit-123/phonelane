@@ -6,6 +6,7 @@ import android.net.Network;
 import android.os.Process;
 import android.system.OsConstants;
 import com.pulkit.phonelane.core.DnsForwarder;
+import com.pulkit.phonelane.core.DnsProviderStore;
 import com.pulkit.phonelane.core.DotClient;
 import com.pulkit.phonelane.core.IpPacket;
 import com.pulkit.phonelane.core.RoutePath;
@@ -106,7 +107,7 @@ final class VpnNetOps {
         return new TunRouter.DnsPolicyLookup() {
             @Override
             public boolean shouldUsePrivateDns(IpPacket.FlowKey flow) {
-                String pkg = resolvePackage(OsConstants.IPPROTO_UDP, flow);
+                String pkg = resolveDnsPackage(flow);
                 if (pkg == null) {
                     return VpnState.hasAnyPrivateDnsApp(service);
                 }
@@ -115,7 +116,37 @@ final class VpnNetOps {
 
             @Override
             public String providerHost() {
-                return VpnState.getProviderHost(service);
+                return "";
+            }
+
+            @Override
+            public TunRouter.DnsQueryDecision decideQuery(IpPacket.FlowKey flow) {
+                String pkg = resolveDnsPackage(flow);
+                if (pkg == null) {
+                    if (!VpnState.hasAnyPrivateDnsApp(service)) {
+                        return new TunRouter.DnsQueryDecision(false, null);
+                    }
+                    DnsProviderStore.Provider first = VpnState.getFirstActiveProvider(service);
+                    return new TunRouter.DnsQueryDecision(true, first);
+                }
+                if (!VpnState.isPrivateDnsApp(service, pkg)) {
+                    return new TunRouter.DnsQueryDecision(false, null);
+                }
+                return new TunRouter.DnsQueryDecision(true, VpnState.getAppProvider(service, pkg));
+            }
+
+            @Override
+            public boolean hasUniformChoice() {
+                return VpnState.hasUniformDnsChoice(service) && VpnState.getDomainRules(service).isEmpty();
+            }
+
+            @Override
+            public TunRouter.DnsQueryDecision resolveDomainOverride(String qname) {
+                if (!VpnState.hasDomainOverride(service, qname)) {
+                    return null;
+                }
+                return new TunRouter.DnsQueryDecision(
+                        true, VpnState.getDomainOverrideProvider(service, qname));
             }
         };
     }
@@ -242,6 +273,16 @@ final class VpnNetOps {
     }
 
     private String resolvePackage(int proto, IpPacket.FlowKey flow) {
+        String[] pkgs = packagesForFlow(proto, flow);
+        return pkgs != null ? pkgs[0] : null;
+    }
+
+    private String resolveDnsPackage(IpPacket.FlowKey flow) {
+        return VpnState.packageForDns(service, packagesForFlow(OsConstants.IPPROTO_UDP, flow));
+    }
+
+    /** Every package of the uid that owns the flow, or null when Android cannot say. */
+    private String[] packagesForFlow(int proto, IpPacket.FlowKey flow) {
         if (cm == null) {
             return null;
         }
@@ -255,7 +296,7 @@ final class VpnNetOps {
                 return null;
             }
             String[] pkgs = service.getPackageManager().getPackagesForUid(uid);
-            return (pkgs != null && pkgs.length > 0) ? pkgs[0] : null;
+            return (pkgs != null && pkgs.length > 0) ? pkgs : null;
         } catch (Exception e) {
             return null;
         }

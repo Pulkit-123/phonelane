@@ -13,6 +13,7 @@ import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import com.pulkit.phonelane.core.DnsCache;
 import com.pulkit.phonelane.core.DnsForwarder;
+import com.pulkit.phonelane.core.DohClient;
 import com.pulkit.phonelane.core.DotClient;
 import com.pulkit.phonelane.core.FailureMemory;
 import com.pulkit.phonelane.core.TcpForwarder;
@@ -46,6 +47,7 @@ public final class PhoneVpnService extends VpnService {
     private AndroidNetworkBackend backend;
     private VpnNetOps netOps;
     private DotClient dotClient;
+    private DohClient dohClient;
     private FailureMemory failureMemory;
     private DnsCache dnsCache;
     private DnsForwarder dnsForwarder;
@@ -124,6 +126,8 @@ public final class PhoneVpnService extends VpnService {
 
     private void startPipeline() {
         Set<String> allowed = VpnState.getAllowedApps(this);
+        // A tunnel with no application listed would capture every app on the phone.
+        allowed.removeIf(pkg -> !isInstalled(pkg));
         if (allowed.isEmpty()) {
             VpnState.setLastError(VpnState.ERR_NO_APPS_SELECTED);
             stopVpn();
@@ -148,6 +152,15 @@ public final class PhoneVpnService extends VpnService {
         tunReaderThread = new Thread(() -> readTunLoop(localFd, localRouter), "phonelane-tun");
         tunReaderThread.start();
         updateNotification();
+    }
+
+    private boolean isInstalled(String pkg) {
+        try {
+            getPackageManager().getApplicationInfo(pkg, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException gone) {
+            return false;
+        }
     }
 
     private ParcelFileDescriptor establishTun(Set<String> allowed, boolean routeAll) {
@@ -187,7 +200,9 @@ public final class PhoneVpnService extends VpnService {
         workerPool = Executors.newCachedThreadPool();
         maintenancePool = Executors.newSingleThreadScheduledExecutor();
         dotClient = new DotClient(netOps.dotTransport());
-        dnsForwarder = new DnsForwarder(dotClient, failureMemory, dnsCache, netOps.dnsNetOps());
+        dohClient = new DohClient(netOps.dotTransport());
+        dnsForwarder = new DnsForwarder(
+                dotClient, dohClient, failureMemory, dnsCache, netOps.dnsNetOps());
         TcpForwarder.PacketSink sink = this::writeTunPacket;
         if (routeAll) {
             tcpForwarder = new TcpForwarder(
@@ -242,6 +257,9 @@ public final class PhoneVpnService extends VpnService {
         if (dotClient != null) {
             dotClient.closeIdleConnections();
         }
+        if (dohClient != null) {
+            dohClient.closeIdleConnections();
+        }
         if (tcpForwarder != null) {
             tcpForwarder.retransmitAndCleanup();
         }
@@ -281,6 +299,9 @@ public final class PhoneVpnService extends VpnService {
         }
         if (dotClient != null) {
             dotClient.closeCellularConnections();
+        }
+        if (dohClient != null) {
+            dohClient.closeCellularConnections();
         }
         if (backend != null) {
             backend.releaseCellular();
@@ -325,9 +346,11 @@ public final class PhoneVpnService extends VpnService {
         TcpForwarder tcp = tcpForwarder;
         UdpNatForwarder udp = udpForwarder;
         DotClient dot = dotClient;
+        DohClient doh = dohClient;
         tcpForwarder = null;
         udpForwarder = null;
         dotClient = null;
+        dohClient = null;
         new Thread(() -> {
             if (tcp != null) {
                 tcp.close();
@@ -337,6 +360,9 @@ public final class PhoneVpnService extends VpnService {
             }
             if (dot != null) {
                 dot.close();
+            }
+            if (doh != null) {
+                doh.close();
             }
         }, "phonelane-close").start();
     }

@@ -15,10 +15,16 @@ from typing import Any
 
 import phone_client
 import platform_support
+import preset_codec
 import state_store
 import updater
+from connection_log import ConnectionInspector
 from dns_store import PrivateDnsManager
 from event_log import EventLog
+from network_health import run_health_check as run_net_health_check
+from profile_store import ProfileManager
+from upstream_store import UpstreamManager
+from relay import DEFAULT_RELAY_PORT, RelayPolicyHooks, RelayTarget
 from traffic_rules import (
     CLAUDE_HOSTS,
     DEFAULT_RESET_TIME_MINS,
@@ -26,8 +32,6 @@ from traffic_rules import (
     host_group_name,
 )
 from traffic_store import TrafficPolicyManager
-
-from relay import DEFAULT_RELAY_PORT, RelayPolicyHooks, RelayTarget
 
 DEFAULT_PORT = 8766
 MAX_KNOWN_IPS = 5
@@ -76,8 +80,11 @@ class PhoneLaneController:
 
         self.state = self._load_or_init_state()
         self.event_log = EventLog(self.state_dir / "events.log", self._now)
+        self.inspector = ConnectionInspector(clock=self._now)
         self.traffic = TrafficPolicyManager(self.lock, self.state, self.state_path, self._now)
         self.dns = PrivateDnsManager(self.lock, self.state, self.state_path)
+        self.profiles = ProfileManager(self.lock, self.state, self.state_path)
+        self.upstreams = UpstreamManager(self.lock, self.state, self.state_path)
         self.traffic.on_hosts_changed = self.push_config_best_effort
         self.traffic.on_event = self.event_log.record
         if (
@@ -116,6 +123,8 @@ class PhoneLaneController:
             loaded.setdefault(k, v)
         TrafficPolicyManager.init_state_defaults(loaded, self.clock())
         PrivateDnsManager.init_state_defaults(loaded)
+        ProfileManager.init_state_defaults(loaded)
+        UpstreamManager.init_state_defaults(loaded)
         with contextlib.suppress(OSError):
             state_store.save_json_dict(self.state_path, loaded)
         return loaded
@@ -141,10 +150,23 @@ class PhoneLaneController:
     def _probe_direct(self, host: str, port: int) -> tuple[bool, str]:
         return self.dns.probe_direct(host, port, self.direct_prober)
 
+    def _record_decision(
+        self, host: str, channel: str, result: str, matched_rule: str, dns_provider: str
+    ) -> None:
+        self.inspector.record(
+            host,
+            channel=channel,
+            result=result,
+            matched_rule=matched_rule,
+            dns_provider=dns_provider,
+        )
+
     def get_relay_policy_hooks(self, sync_probe: bool = False) -> RelayPolicyHooks:
         hooks = self.traffic.make_relay_hooks(direct_prober=self._probe_direct, sync_probe=sync_probe)
         hooks.on_refused = self._note_refused
         hooks.resolve_private_dns = self.dns.resolve_for_host
+        hooks.record_decision = self._record_decision
+        hooks.resolve_upstream = self.upstreams.resolve_for_host
         return hooks
 
     def _note_refused(self, host: str) -> None:
@@ -368,7 +390,77 @@ class PhoneLaneController:
             "paired": bool(phone_ip), "auto_restored_msg": msg, "phone_status": phone_status,
             "refused_reason": refused_reason, "laptop_bytes_today": laptop_bytes,
             "laptop_limit_bytes": laptop_limit, "boot_id": self.boot_id, "version": updater.VERSION,
-            "events": self.event_log.tail(), **self.traffic.status_fields(), **self.dns.status_fields(),
+            "events": self.event_log.tail(),
+            "recent_connections": self.inspector.snapshot(25),
+            "network_profiles": self.profiles.list_profiles(),
+            **self.traffic.status_fields(), **self.dns.status_fields(),
+            **self.upstreams.status_fields(),
+        }
+
+    def apply_profile(self, raw_name: str) -> dict[str, Any]:
+        profile = self.profiles.get_profile(raw_name)
+        if profile is None:
+            raise ValueError("Profile not found.")
+        site_providers = profile.get("site_providers")
+        if isinstance(site_providers, dict):
+            with self.lock:
+                self.state["site_providers"] = dict(site_providers)
+                state_store.save_json_dict(self.state_path, self.state)
+            self.dns.clear_cache()
+        if profile.get("dns_enabled"):
+            self.turn_dns_on(bool(profile.get("browser_proxy", False)))
+        else:
+            self.turn_dns_off()
+        return {"ok": True, "profile": profile}
+
+    def run_health_check(self, target_host: str = "") -> dict[str, Any]:
+        return run_net_health_check(target_host=target_host)
+
+    def export_preset(self, name: str = "PhoneLane preset") -> dict[str, Any]:
+        dns_fields = self.dns.status_fields()
+        with self.lock:
+            sites = list(self.state.get("custom_hosts", []))
+            site_providers = dict(self.state.get("site_providers", {}))
+        return preset_codec.export_preset(
+            name=name,
+            providers=list(dns_fields.get("dns_providers", [])),
+            sites=sites,
+            site_providers=site_providers,
+        )
+
+    def import_preset(self, raw_json: str, *, preview_only: bool = True) -> dict[str, Any]:
+        parsed = preset_codec.parse_preset(raw_json)
+        if preview_only:
+            return {"ok": True, "preview": True, **parsed}
+        added_providers = 0
+        added_sites = 0
+        existing_addrs = {
+            str(p.get("address", "")).lower(): str(p.get("id", ""))
+            for p in self.dns.status_fields().get("dns_providers", [])
+        }
+        for prov in parsed["providers"]:
+            key = prov["address"].lower()
+            if key not in existing_addrs:
+                created = self.dns.add_provider(prov["name"], prov["address"])
+                existing_addrs[key] = str(created["id"])
+                added_providers += 1
+        for site in parsed["sites"]:
+            host = site["host"]
+            exists, _ = self.traffic.has_custom_host(host)
+            if not exists:
+                self.traffic.add_manual_host(host)
+                added_sites += 1
+            self.traffic.toggle_host(host, bool(site.get("use_phone", True)))
+            paddr = str(site.get("provider_address", "")).lower()
+            if paddr and paddr in existing_addrs:
+                self.dns.set_site_provider(host, existing_addrs[paddr])
+        return {
+            "ok": True,
+            "preview": False,
+            "name": parsed["name"],
+            "added_providers": added_providers,
+            "added_sites": added_sites,
+            "skipped": parsed["skipped"],
         }
 
     def turn_dns_on(self, browser_proxy: bool | None = None) -> bool:

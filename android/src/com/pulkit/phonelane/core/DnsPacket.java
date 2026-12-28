@@ -5,9 +5,11 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
-/** Pure Java DNS wire-format parser, SERVFAIL builder, and A-record extractor. */
+/** Pure Java DNS wire-format parser, query/SERVFAIL builder, A extractor, and TTL rewriter. */
 public final class DnsPacket {
     public static final int TYPE_A = 1;
+    public static final int TYPE_OPT = 41;
+    public static final int CLASS_IN = 1;
     public static final int RCODE_SERVFAIL = 2;
 
     private DnsPacket() {}
@@ -74,6 +76,107 @@ public final class DnsPacket {
             resp[i] = 0;
         }
         return resp;
+    }
+
+    /** Builds a recursive RFC 1035 DNS query packet (e.g. for testing a provider). */
+    public static byte[] buildQuery(String domain, int qtype, int id) {
+        String clean = domain == null ? "" : domain.trim().toLowerCase(Locale.ROOT);
+        while (clean.endsWith(".")) {
+            clean = clean.substring(0, clean.length() - 1);
+        }
+        String[] labels = clean.split("\\.", -1);
+        int qnameLen = 1;
+        for (String label : labels) {
+            if (label.isEmpty() || label.length() > 63) {
+                throw new IllegalArgumentException("Invalid domain name");
+            }
+            qnameLen += 1 + label.length();
+        }
+        byte[] out = new byte[12 + qnameLen + 4];
+        out[0] = (byte) ((id >>> 8) & 0xFF);
+        out[1] = (byte) (id & 0xFF);
+        out[2] = 0x01; // RD=1
+        out[5] = 0x01; // QDCOUNT=1
+        int pos = 12;
+        for (String label : labels) {
+            out[pos++] = (byte) label.length();
+            for (int i = 0; i < label.length(); i++) {
+                out[pos++] = (byte) (label.charAt(i) & 0x7F);
+            }
+        }
+        out[pos++] = 0;
+        out[pos++] = (byte) ((qtype >>> 8) & 0xFF);
+        out[pos++] = (byte) (qtype & 0xFF);
+        out[pos++] = (byte) ((CLASS_IN >>> 8) & 0xFF);
+        out[pos] = (byte) (CLASS_IN & 0xFF);
+        return out;
+    }
+
+    /**
+     * Returns a copy of a DNS response with TTLs set to 0 on every resource record
+     * (Answer, Authority, Additional) except EDNS0 OPT pseudo-records (TYPE 41).
+     * Never throws; malformed or non-response packets are returned safely.
+     */
+    public static byte[] zeroAnswerTtls(byte[] resp) {
+        if (resp == null || resp.length < 12 || (resp[2] & 0x80) == 0) {
+            return resp;
+        }
+        int qdCount = readU16(resp, 4);
+        int rrCount = readU16(resp, 6) + readU16(resp, 8) + readU16(resp, 10);
+        if (rrCount == 0) {
+            return Arrays.copyOf(resp, resp.length);
+        }
+        int pos = skipQuestions(resp, 12, qdCount);
+        if (pos < 0) {
+            return Arrays.copyOf(resp, resp.length);
+        }
+        byte[] out = Arrays.copyOf(resp, resp.length);
+        for (int i = 0; i < rrCount && pos < out.length; i++) {
+            pos = zeroOneRecordTtl(out, pos);
+            if (pos < 0) {
+                break;
+            }
+        }
+        return out;
+    }
+
+    private static int zeroOneRecordTtl(byte[] pkt, int pos) {
+        pos = skipNameStrict(pkt, pos);
+        if (pos < 0 || pos + 10 > pkt.length) {
+            return -1;
+        }
+        int type = readU16(pkt, pos);
+        int rdLen = readU16(pkt, pos + 8);
+        int rdataEnd = pos + 10 + rdLen;
+        if (rdataEnd > pkt.length) {
+            return -1;
+        }
+        if (type != TYPE_OPT) {
+            pkt[pos + 4] = 0;
+            pkt[pos + 5] = 0;
+            pkt[pos + 6] = 0;
+            pkt[pos + 7] = 0;
+        }
+        return rdataEnd;
+    }
+
+    private static int skipNameStrict(byte[] pkt, int pos) {
+        int cur = pos;
+        int steps = 0;
+        while (cur < pkt.length && steps++ < 128) {
+            int len = pkt[cur] & 0xFF;
+            if (len == 0) {
+                return cur + 1;
+            }
+            if ((len & 0xC0) == 0xC0) {
+                return cur + 1 < pkt.length ? cur + 2 : -1;
+            }
+            if ((len & 0xC0) != 0 || cur + 1 + len > pkt.length) {
+                return -1;
+            }
+            cur += 1 + len;
+        }
+        return -1;
     }
 
     public static List<ARecord> extractARecords(byte[] resp) {

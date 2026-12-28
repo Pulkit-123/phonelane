@@ -8,10 +8,9 @@ from types import SimpleNamespace
 from unittest import mock
 
 import platform_support
+import relay
 import state_store
 import traffic_rules
-
-import relay
 
 
 class ReviewFixTests(unittest.TestCase):

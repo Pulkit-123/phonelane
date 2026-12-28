@@ -47,8 +47,9 @@ BUILTIN_PROVIDERS: tuple[dict[str, Any], ...] = (
     {
         "id": "quad9",
         "name": "Quad9",
-        "address": "https://9.9.9.9/dns-query",
-        "kind": "doh",
+        # Quad9's DoH needs HTTP/2, which the standard library cannot speak, so use DoT.
+        "address": "dns.quad9.net",
+        "kind": "dot",
         "builtin": True,
     },
 )

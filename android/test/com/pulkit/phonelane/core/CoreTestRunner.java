@@ -49,6 +49,12 @@ public final class CoreTestRunner {
         Stage2Tests.runAll();
         Stage2LimitTests.runAll();
         DnsHostnameTests.runAll();
+        DnsProviderStoreTests.runAll();
+        DohClientTests.runAll();
+        DnsTtlZeroTests.runAll();
+        Phase1CoreTests.runAll();
+        Phase1StressTests.runAll();
+        Phase2CoreTests.runAll();
         StressTests.runAll();
         System.out.println("All Java core tests passed.");
     }

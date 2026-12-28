@@ -3,12 +3,17 @@ package com.pulkit.phonelane;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.provider.Settings;
+import com.pulkit.phonelane.core.DnsProviderStore;
+import com.pulkit.phonelane.core.DomainRuleStore;
 import com.pulkit.phonelane.core.MonthlyUsageStore;
+import com.pulkit.phonelane.core.NetworkProfileStore;
+import com.pulkit.phonelane.core.PresetCodec;
 import com.pulkit.phonelane.core.RoutePath;
 import com.pulkit.phonelane.core.VpnLifecyclePolicy;
 import com.pulkit.phonelane.core.VpnStats;
 import java.time.YearMonth;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,6 +25,9 @@ public final class VpnState {
     private static final String PREFS_NAME = "phonelane_vpn_prefs";
     private static final String KEY_PROVIDER = "vpn_provider";
     private static final String KEY_DNS_APPS = "vpn_dns_apps";
+    private static final String KEY_DNS_STORE_JSON = "vpn_dns_store_json";
+    private static final String KEY_DOMAIN_RULES_JSON = "vpn_domain_rules_json";
+    private static final String KEY_PROFILES_JSON = "vpn_profiles_json";
     private static final String KEY_FALLBACK_APPS = "vpn_fallback_apps";
     private static final String KEY_DNS_CELL_BYTES = "vpn_dns_cell_bytes";
     private static final String KEY_MONTHLY_USAGE_JSON = "vpn_monthly_usage_json";
@@ -34,7 +42,6 @@ public final class VpnState {
     private static volatile boolean running;
     private static volatile String lastError = "";
     private static volatile String lastDnsPath = "Idle";
-    private static volatile String providerHost = "";
     private static volatile long savedDnsCellularBytes;
     private static volatile long sessionDnsCellularBytes;
     private static volatile long monthlyLimitMb;
@@ -47,7 +54,9 @@ public final class VpnState {
     private static volatile boolean pendingDirty;
     private static volatile long committedMobileBytes;
     private static MonthlyUsageStore monthlyUsage;
-    private static final Set<String> dnsApps = new HashSet<>();
+    private static DnsProviderStore dnsStore;
+    private static DomainRuleStore domainRules;
+    private static NetworkProfileStore profileStore;
     private static final Set<String> fallbackApps = new HashSet<>();
     private static final VpnStats STATS = new VpnStats();
     private static final AtomicLong pendingTotalMobile = new AtomicLong();
@@ -63,19 +72,20 @@ public final class VpnState {
             return;
         }
         SharedPreferences prefs = prefs(context);
-        if (prefs.contains(KEY_PROVIDER)) {
-            providerHost = cleanHost(prefs.getString(KEY_PROVIDER, ""));
+        if (prefs.contains(KEY_DNS_STORE_JSON)) {
+            dnsStore = DnsProviderStore.fromJson(prefs.getString(KEY_DNS_STORE_JSON, ""));
         } else {
-            String sys = Settings.Global.getString(context.getContentResolver(), "private_dns_specifier");
-            providerHost = cleanHost(sys);
-            if (!providerHost.isEmpty()) {
-                prefs.edit().putString(KEY_PROVIDER, providerHost).apply();
-            }
+            String legacy = prefs.contains(KEY_PROVIDER)
+                    ? prefs.getString(KEY_PROVIDER, "")
+                    : Settings.Global.getString(context.getContentResolver(), "private_dns_specifier");
+            Set<String> legacyApps = prefs.getStringSet(KEY_DNS_APPS, new HashSet<>());
+            dnsStore = DnsProviderStore.migrateLegacy(cleanHost(legacy), legacyApps);
+            prefs.edit().putString(KEY_DNS_STORE_JSON, dnsStore.toJson()).apply();
         }
-        dnsApps.clear();
-        dnsApps.addAll(prefs.getStringSet(KEY_DNS_APPS, new HashSet<>()));
         fallbackApps.clear();
         fallbackApps.addAll(prefs.getStringSet(KEY_FALLBACK_APPS, new HashSet<>()));
+        domainRules = DomainRuleStore.fromJson(prefs.getString(KEY_DOMAIN_RULES_JSON, ""));
+        profileStore = NetworkProfileStore.fromJson(prefs.getString(KEY_PROFILES_JSON, ""));
         savedDnsCellularBytes = prefs.getLong(KEY_DNS_CELL_BYTES, 0L);
         String nowMonth = currentMonth();
         monthlyUsage = MonthlyUsageStore.fromJson(prefs.getString(KEY_MONTHLY_USAGE_JSON, ""), nowMonth);
@@ -89,36 +99,84 @@ public final class VpnState {
         loaded = true;
     }
 
-    public static synchronized String getProviderHost(Context context) {
+    public static synchronized List<DnsProviderStore.Provider> getProviders(Context context) {
         ensureLoaded(context);
-        return providerHost;
+        return dnsStore.getAllProviders();
     }
-
-    public static synchronized void setProviderHost(Context context, String host) {
+    public static synchronized DnsProviderStore.Provider getProviderById(Context context, String id) {
         ensureLoaded(context);
-        providerHost = cleanHost(host);
-        prefs(context).edit().putString(KEY_PROVIDER, providerHost).apply();
+        return dnsStore.getProviderById(id);
+    }
+    public static synchronized DnsProviderStore.Provider addDnsProvider(
+            Context context, String name, String address) {
+        ensureLoaded(context);
+        DnsProviderStore.Provider added = dnsStore.addProvider(name, address);
+        saveDnsStore(context);
+        return added;
+    }
+    public static synchronized DnsProviderStore.RemovedProvider removeDnsProvider(
+            Context context, String id) {
+        ensureLoaded(context);
+        DnsProviderStore.RemovedProvider removed = dnsStore.removeProvider(id);
+        saveDnsStore(context);
+        return removed;
+    }
+    public static synchronized void restoreDnsProvider(
+            Context context, DnsProviderStore.RemovedProvider removed) {
+        ensureLoaded(context);
+        dnsStore.restoreProvider(removed);
+        if (!removed.affectedApps.isEmpty()) {
+            clearNoAppsError();
+        }
+        saveDnsStore(context);
+    }
+    public static synchronized String getDefaultProviderId(Context context) {
+        ensureLoaded(context);
+        return dnsStore.getDefaultProviderId();
+    }
+    public static synchronized String getAppProviderId(Context context, String pkg) {
+        ensureLoaded(context);
+        return dnsStore.getAppProviderId(pkg);
+    }
+    public static synchronized DnsProviderStore.Provider getAppProvider(Context context, String pkg) {
+        ensureLoaded(context);
+        return dnsStore.getAppProvider(pkg);
+    }
+    public static synchronized String getAppProviderBadge(Context context, String pkg) {
+        ensureLoaded(context);
+        DnsProviderStore.Provider p = dnsStore.getAppProvider(pkg);
+        return p != null ? p.name : (dnsStore.isAppEnabled(pkg) ? "Missing" : "");
+    }
+    public static synchronized void setAppProvider(Context context, String pkg, String providerId) {
+        ensureLoaded(context);
+        dnsStore.setAppProvider(pkg, providerId);
+        if (providerId != null && !providerId.trim().isEmpty()) {
+            clearNoAppsError();
+        }
+        saveDnsStore(context);
+    }
+    public static synchronized DnsProviderStore.Provider getFirstActiveProvider(Context context) {
+        ensureLoaded(context);
+        return dnsStore.firstActiveProviderInListOrder(context.getPackageName());
+    }
+    public static synchronized boolean hasUniformDnsChoice(Context context) {
+        ensureLoaded(context);
+        return dnsStore.hasUniformDnsChoice(getAllowedApps(context));
     }
 
     public static synchronized boolean isPrivateDnsApp(Context context, String pkg) {
         ensureLoaded(context);
-        return dnsApps.contains(pkg);
+        return dnsStore.isAppEnabled(pkg);
+    }
+
+    public static synchronized String packageForDns(Context context, String[] uidPackages) {
+        ensureLoaded(context);
+        return dnsStore.packageForDns(uidPackages);
     }
 
     public static synchronized boolean isFallbackApp(Context context, String pkg) {
         ensureLoaded(context);
         return fallbackApps.contains(pkg);
-    }
-
-    public static synchronized void setPrivateDnsApp(Context context, String pkg, boolean enabled) {
-        ensureLoaded(context);
-        if (enabled) {
-            dnsApps.add(pkg);
-            clearNoAppsError();
-        } else {
-            dnsApps.remove(pkg);
-        }
-        prefs(context).edit().putStringSet(KEY_DNS_APPS, new HashSet<>(dnsApps)).apply();
     }
 
     public static synchronized void setFallbackApp(Context context, String pkg, boolean enabled) {
@@ -132,9 +190,62 @@ public final class VpnState {
         prefs(context).edit().putStringSet(KEY_FALLBACK_APPS, new HashSet<>(fallbackApps)).apply();
     }
 
+    public static synchronized String exportPresetJson(Context context) {
+        ensureLoaded(context);
+        return PresetCodec.exportJson("PhoneLane preset", dnsStore);
+    }
+
+    public static synchronized int importPreset(Context context, PresetCodec.ParsedPreset preset) {
+        ensureLoaded(context);
+        int added = PresetCodec.mergeInto(dnsStore, preset);
+        if (added > 0) {
+            saveDnsStore(context);
+        }
+        return added;
+    }
+
+    public static synchronized DnsProviderStore.Provider getDomainOverrideProvider(
+            Context context, String qname) {
+        ensureLoaded(context);
+        DomainRuleStore.Rule rule = domainRules.match(qname);
+        if (rule == null) {
+            return null;
+        }
+        return dnsStore.getProviderById(rule.providerId);
+    }
+
+    public static synchronized boolean hasDomainOverride(Context context, String qname) {
+        ensureLoaded(context);
+        return domainRules.match(qname) != null;
+    }
+
+    public static synchronized void setDomainRule(
+            Context context, String domain, String providerId) {
+        ensureLoaded(context);
+        domainRules.setRule(domain, providerId);
+        prefs(context).edit().putString(KEY_DOMAIN_RULES_JSON, domainRules.toJson()).apply();
+    }
+
+    public static synchronized List<DomainRuleStore.Rule> getDomainRules(Context context) {
+        ensureLoaded(context);
+        return domainRules.getAllRules();
+    }
+
+    public static synchronized void saveNetworkProfile(
+            Context context, String name, String ssid, String providerId) {
+        ensureLoaded(context);
+        profileStore.saveProfile(name, ssid, providerId);
+        prefs(context).edit().putString(KEY_PROFILES_JSON, profileStore.toJson()).apply();
+    }
+
+    public static synchronized List<NetworkProfileStore.Profile> getNetworkProfiles(Context context) {
+        ensureLoaded(context);
+        return profileStore.getAll();
+    }
+
     public static synchronized Set<String> getAllowedApps(Context context) {
         ensureLoaded(context);
-        Set<String> all = new HashSet<>(dnsApps);
+        Set<String> all = new HashSet<>(dnsStore.getEnabledApps());
         all.addAll(fallbackApps);
         all.remove(context.getPackageName());
         return all;
@@ -152,12 +263,11 @@ public final class VpnState {
 
     public static synchronized boolean hasAnyPrivateDnsApp(Context context) {
         ensureLoaded(context);
-        for (String pkg : dnsApps) {
-            if (!pkg.equals(context.getPackageName())) {
-                return true;
-            }
-        }
-        return false;
+        return dnsStore.hasAnyEnabledApp(context.getPackageName());
+    }
+
+    private static void saveDnsStore(Context context) {
+        prefs(context).edit().putString(KEY_DNS_STORE_JSON, dnsStore.toJson()).apply();
     }
 
     public static boolean isRunning() {

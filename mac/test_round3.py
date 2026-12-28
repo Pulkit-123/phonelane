@@ -18,14 +18,13 @@ from event_log import EventLog
 from phone_client import push_phone_config
 from phonelane import PhoneLaneServer
 from phonelane_test_helpers import PhoneLaneTestCase
+from relay import RelayServer
 from traffic_rules import (
     AUTO_PROBE_COOLDOWN_SECS,
     CAMPUS_PROBE_INTERVAL_SECS,
     normalize_host,
     parse_limit_bytes,
 )
-
-from relay import RelayServer
 
 
 def _make_test_cert(tmpdir: Path, cn: str) -> tuple[Path, Path, str]:

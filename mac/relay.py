@@ -17,6 +17,7 @@ from dns_relay import open_direct_socket
 from phone_client import open_pinned_tls_socket, probe_direct_tls, read_http_head
 from platform_support import IS_WINDOWS
 from traffic_rules import RouteDecision
+from upstream_store import open_upstream_tunnel
 
 DEFAULT_RELAY_PORT = 8767
 _BUFFER_SIZE = 16384
@@ -45,6 +46,8 @@ class RelayPolicyHooks:
     sync_probe: bool = False
     on_refused: Callable[[str], None] = lambda host: None
     resolve_private_dns: Callable[[str], tuple[list[str], str] | None] = lambda _host: None
+    record_decision: Callable[[str, str, str, str, str], None] = lambda _h, _c, _r, _m, _d: None
+    resolve_upstream: Callable[[str], dict[str, Any] | None] = lambda _host: None
 
 
 def _parse_int_port(port_str: str) -> int | None:
@@ -281,18 +284,34 @@ def _handle_connect(
     if hp is None:
         _send_http_error(client, 400, "Bad Request", "Invalid CONNECT target\n")
         return
-    host, _port = hp
+    host, port = hp
     phone = target_provider()
     if policy_hooks is None:
         _handle_connect_unfiltered(client, target_str, hp, rest, phone)
+        return
+    upstream = policy_hooks.resolve_upstream(host)
+    if upstream is not None:
+        label = f"upstream:{upstream.get('name', 'proxy')}"
+        try:
+            up_sock = open_upstream_tunnel(upstream, host, port, timeout=8.0)
+        except (OSError, ValueError) as exc:
+            policy_hooks.record_decision(host, label, "upstream_error", "upstream_rule", "")
+            _send_http_error(client, 502, "Bad Gateway", f"Upstream proxy failed: {exc}\n")
+            return
+        with up_sock:
+            policy_hooks.record_decision(host, label, "ok", "upstream_rule", "")
+            client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            _relay_bidirectional(client, up_sock, client_prefix=rest)
         return
     decision = policy_hooks.decide_route(host)
     if decision.use_phone:
         phone_conn = _try_connect_via_phone(target_str, phone)
         if phone_conn is not None:
+            policy_hooks.record_decision(host, "phone", "ok", decision.reason, "")
             _finish_phone_connect(client, phone_conn, rest, _make_byte_counter(policy_hooks, decision.track_host))
             return
         if _refuse_if_wifi_blocked(client, hp, phone, policy_hooks):
+            policy_hooks.record_decision(host, "phone", "phone_unavailable", decision.reason, "")
             return
     _handle_connect_direct_first(client, target_str, hp, rest, phone, decision, policy_hooks)
 
@@ -377,17 +396,22 @@ def _handle_connect_direct_first(
         if decision.reason == "campus_back" and not decision.limit_reached:
             phone_conn = _try_connect_via_phone(target_str, phone)
             if phone_conn is not None:
+                hooks.record_decision(host, "phone", "ok", decision.reason, "")
                 _finish_phone_connect(client, phone_conn, rest, _make_byte_counter(hooks, decision.track_host))
                 return
+        hooks.record_decision(host, "direct", "dns_error", decision.reason, "")
         _send_http_error(client, 502, "Bad Gateway", dns_err)
         return
     if exc is not None:
         reason = _classify_connect_error(exc)
         if decision.reason == "direct_unknown" and _recover_blocked_connect(client, target_str, host, rest, phone, reason, hooks):
+            hooks.record_decision(host, "phone", "ok", "auto_blocked", "")
             return
+        hooks.record_decision(host, "direct", "blocked", decision.reason, "")
         _send_http_error(client, 502, "Bad Gateway", f"Direct connect failed: {exc}\n")
         return
     assert direct is not None
+    hooks.record_decision(host, "direct", "ok", decision.reason, "")
     with direct:
         if decision.reason == "direct_unknown":
             _maybe_probe_unknown(host, port, target_str, phone, hooks)

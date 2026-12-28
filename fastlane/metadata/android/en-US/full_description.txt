@@ -1,8 +1,9 @@
-PhoneLane helps when a campus, office or hotel Wi-Fi blocks or breaks a service you need. It uses your phone's mobile data for that, and leaves the rest on Wi-Fi.
+PhoneLane lets you control which network channel and Private DNS each app or website uses—especially when a campus, office, or hotel Wi-Fi blocks or breaks services you need.
 
 On the phone:
+* Per-app Private DNS: pick a saved DNS-over-HTTPS (DoH) or DNS-over-TLS (DoT) provider for each app, with Cloudflare, Google, and Quad9 built in.
 * Mobile-data fallback: for the apps you choose, connections that are blocked on Wi-Fi are retried on mobile data.
-* Private DNS (DNS-over-TLS) for the apps you choose.
+* Network health check & shareable JSON presets for your DNS providers.
 * An optional monthly mobile data limit, and usage for each app.
 
 For your laptop:

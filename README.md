@@ -166,6 +166,10 @@ Both the laptop control page (under **Pairing QR & controls**) and the Android a
 - **From 1.0:** install 1.1 by hand once, because 1.0 did not have the update button.
 - **Android signing key:** Starting with **1.4.0**, release APKs are signed with a dedicated release key (earlier builds used a debug key). Upgrading from 1.3.2 or earlier requires uninstalling once first. Android only accepts updates signed with the same key, so a locally built APK cannot update a release APK without uninstalling first.
 
+## Install on Android from Uptodown
+
+[Get PhoneLane on Uptodown](https://phonelane.en.uptodown.com/android). This is the phone app only. For a laptop, also download the laptop part (step 1 above) and pair (step 3), skipping **Download PhoneLane**.
+
 ## Install on Android via Obtainium
 
 Add `https://github.com/Pulkit-123/phonelane` in [Obtainium](https://obtainium.imranr.dev/) to install and receive updates straight from GitHub Releases.

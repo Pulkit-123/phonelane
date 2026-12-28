@@ -17,16 +17,21 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+import phonelane
 import platform_support
 import watchdog
 import web_theme
 from event_log import EventLog
 from phonelane_test_helpers import PhoneLaneTestCase
-from relay import RelayServer
-from state_store import apply_claude_settings, load_json_dict, restore_claude_settings, save_json_dict
+from state_store import (
+    apply_claude_settings,
+    load_json_dict,
+    restore_claude_settings,
+    save_json_dict,
+)
 from test_windows import _FakeWinReg
 
-import phonelane
+from relay import RelayServer
 
 
 def _http_req(

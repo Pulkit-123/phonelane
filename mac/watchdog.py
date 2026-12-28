@@ -17,7 +17,6 @@ from state_store import (
     save_json_dict,
 )
 
-
 RESTORE_RETRY_SECONDS = 30.0  # settings file still unreadable or unwritable: try again this often
 
 
@@ -67,7 +66,7 @@ def recover_if_needed(
     restored = False
     failed = False
     has_backup = isinstance(state.get("settings_backup"), dict) or isinstance(state.get("mac_backup"), dict)
-    if state.get("active") or has_backup:
+    if state.get("active") or state.get("dns_enabled") or has_backup:
         settings_backup = state.get("settings_backup")
         if isinstance(settings_backup, dict):
             if restore_claude_settings(settings_path, settings_backup):
@@ -82,6 +81,7 @@ def recover_if_needed(
                 state.pop("mac_backup", None)
                 restored = True
         state["active"] = False
+        state["dns_enabled"] = False
         if failed:
             state["auto_restored_msg"] = "PhoneLane stopped unexpectedly and could not restore Claude's settings yet. It will keep trying."
         else:

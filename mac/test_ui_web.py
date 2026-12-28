@@ -11,9 +11,8 @@ from pathlib import Path
 
 import templates
 import web_theme
-from phonelane_test_helpers import PhoneLaneTestCase
-
 from phonelane import PhoneLaneServer
+from phonelane_test_helpers import PhoneLaneTestCase
 
 _ALLOWED_FONT_SIZES = {14, 16, 20, 28}
 _ALLOWED_FONT_WEIGHTS = {"400", "600"}

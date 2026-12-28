@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from dns_relay import open_direct_socket
 from phone_client import open_pinned_tls_socket, probe_direct_tls, read_http_head
 from platform_support import IS_WINDOWS
 from traffic_rules import RouteDecision
@@ -43,6 +44,7 @@ class RelayPolicyHooks:
     direct_prober: Callable[[str, int], tuple[bool, str]] = probe_direct_tls
     sync_probe: bool = False
     on_refused: Callable[[str], None] = lambda host: None
+    resolve_private_dns: Callable[[str], tuple[list[str], str] | None] = lambda _host: None
 
 
 def _parse_int_port(port_str: str) -> int | None:
@@ -131,7 +133,7 @@ def _pump_one_way(
         while True:
             try:
                 data = src.recv(_BUFFER_SIZE)
-            except socket.timeout:
+            except TimeoutError:
                 # This direction is quiet; keep going while the other direction still moves data.
                 if idle is None or idle.idle_for() >= TUNNEL_IDLE_SECONDS:
                     raise
@@ -370,14 +372,22 @@ def _handle_connect_direct_first(
     phone: RelayTarget, decision: RouteDecision, hooks: RelayPolicyHooks,
 ) -> None:
     host, port = hp
-    try:
-        direct = hooks.direct_connector(hp, 10.0)
-    except OSError as exc:
+    direct, dns_err, exc = open_direct_socket(hp, hooks, timeout=10.0)
+    if dns_err is not None:
+        if decision.reason == "campus_back" and not decision.limit_reached:
+            phone_conn = _try_connect_via_phone(target_str, phone)
+            if phone_conn is not None:
+                _finish_phone_connect(client, phone_conn, rest, _make_byte_counter(hooks, decision.track_host))
+                return
+        _send_http_error(client, 502, "Bad Gateway", dns_err)
+        return
+    if exc is not None:
         reason = _classify_connect_error(exc)
         if decision.reason == "direct_unknown" and _recover_blocked_connect(client, target_str, host, rest, phone, reason, hooks):
             return
         _send_http_error(client, 502, "Bad Gateway", f"Direct connect failed: {exc}\n")
         return
+    assert direct is not None
     with direct:
         if decision.reason == "direct_unknown":
             _maybe_probe_unknown(host, port, target_str, phone, hooks)
@@ -453,16 +463,22 @@ def _relay_plain_direct(
     direct_req: bytes,
     rest: bytes,
     policy_hooks: RelayPolicyHooks | None,
-) -> OSError | None:
-    connector = socket.create_connection if policy_hooks is None else policy_hooks.direct_connector
-    try:
-        direct = connector(hp, 10.0)
-    except OSError as exc:
-        return exc
+) -> tuple[str | None, OSError | None]:
+    if policy_hooks is None:
+        try:
+            direct = socket.create_connection(hp, 10.0)
+        except OSError as exc:
+            return None, exc
+        dns_err = None
+    else:
+        direct, dns_err, exc = open_direct_socket(hp, policy_hooks, timeout=10.0)
+        if dns_err is not None or exc is not None:
+            return dns_err, exc
+    assert direct is not None
     with direct:
         direct.sendall(direct_req)
         _relay_bidirectional(client, direct, client_prefix=rest)
-    return None
+    return None, None
 
 
 def _recover_blocked_plain(
@@ -505,7 +521,14 @@ def _handle_plain_http(
         return
 
     direct_req = _build_plain_request(method, origin, version, header_lines, None)
-    exc = _relay_plain_direct(client, (host, port), direct_req, rest, policy_hooks)
+    dns_err, exc = _relay_plain_direct(client, (host, port), direct_req, rest, policy_hooks)
+    if dns_err is not None:
+        if decision is not None and decision.reason == "campus_back" and not decision.limit_reached and _relay_plain_via_phone(
+            client, phone, phone_req, rest, track, policy_hooks
+        ):
+            return
+        _send_http_error(client, 502, "Bad Gateway", dns_err)
+        return
     if exc is None:
         return
     if policy_hooks is not None and decision is not None and decision.reason == "direct_unknown":

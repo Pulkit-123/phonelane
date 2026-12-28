@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from typing import Self
 
 import phone_client
+import phonelane
 import platform_support
 import qr_encode
 import templates
@@ -24,8 +25,6 @@ import watchdog
 import web_theme
 from phonelane_test_helpers import PhoneLaneTestCase
 from state_store import save_json_dict
-
-import phonelane
 
 
 class _FakeWinRegKey:

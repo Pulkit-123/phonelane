@@ -14,7 +14,6 @@ from unittest import mock
 from controller import PhoneLaneController
 from state_store import save_json_dict
 
-
 _TEST_LIMIT_SECS = 60
 
 

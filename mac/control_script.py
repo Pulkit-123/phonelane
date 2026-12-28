@@ -86,19 +86,20 @@ function domainSummary(g) {
   return list[0] + ' and ' + (list.length - 1) + ' more';
 }
 
-function renderSubHost(h, isClaude) {
+function renderSubHost(h, isClaude, providers, siteProviders) {
   const slug = toSlug(h.host);
   const eh = escapeHtml(h.host);
   const src = h.source === 'auto' ? 'detected automatically' : h.source === 'claude' ? 'built-in' : 'added manually';
   const dis = isStopped ? ' disabled' : '';
   const rm = isClaude ? '' : `<button class="secondary" type="button" data-action="remove-host" data-host="${eh}"${dis}>Remove</button>`;
-  return `<li class="subhost-item"><div class="subhost-left">` +
-    `<input id="chk-host-${slug}" type="checkbox" data-action="toggle-host" data-host="${eh}"${h.enabled ? ' checked' : ''}${dis}>` +
-    `<label for="chk-host-${slug}"><code>${eh}</code> <span class="muted">${escapeHtml(src)}</span></label></div>` +
-    `<div class="subhost-right"><span>${formatBytes(h.bytes_today)}</span>${statusBadge(h)}${rm}</div></li>`;
+  const chk = isPaired ? `<input id="chk-host-${slug}" type="checkbox" data-action="toggle-host" data-host="${eh}"${h.enabled ? ' checked' : ''}${dis} aria-label="Use phone for ${eh}">` : '';
+  const dnsCell = renderDnsCell('h:' + h.host, h.host, 'host', siteProviders[h.host] || '', providers, h.host);
+  return `<li class="subhost-item"><div class="subhost-left">${chk}` +
+    `<span><code>${eh}</code> <span class="muted">${escapeHtml(src)}</span></span></div>` +
+    `${dnsCell}<div class="subhost-right"><span>${formatBytes(h.bytes_today)}</span>${statusBadge(h)}${rm}</div></li>`;
 }
 
-function renderGroupItem(g) {
+function renderGroupItem(g, providers, siteProviders) {
   const slug = toSlug(g.group);
   const eg = escapeHtml(g.group);
   const displayName = g.is_claude ? 'Claude' : g.group;
@@ -107,38 +108,39 @@ function renderGroupItem(g) {
   const countLabel = count + (count === 1 ? ' address' : ' addresses');
   const mbVal = g.limit_bytes > 0 ? (g.limit_bytes / (1024 * 1024)).toFixed(2).replace(/\.?0+$/, '') : '';
   const dis = isStopped ? ' disabled' : '';
-  const rmGroup = g.is_claude
-    ? '<span class="muted">Built-in group</span>'
-    : `<button class="secondary" type="button" data-action="remove-group" data-group="${eg}"${dis}>Remove</button>`;
+  const rmGroup = g.is_claude ? '<span class="muted">Built-in group</span>' : `<button class="secondary" type="button" data-action="remove-group" data-group="${eg}"${dis}>Remove</button>`;
   const details = open
     ? `<div class="site-details"><div class="site-details-top"><span class="muted">${escapeHtml(countLabel)}</span>${rmGroup}</div>` +
-      `<ul class="subhost-list">${(g.hosts || []).map(h => renderSubHost(h, g.is_claude)).join('')}</ul></div>`
+      `<ul class="subhost-list">${(g.hosts || []).map(h => renderSubHost(h, g.is_claude, providers, siteProviders)).join('')}</ul></div>`
     : '';
+  const dnsCell = renderDnsCell('g:' + g.group, g.group, 'group', groupProviderSelection(g, siteProviders), providers, displayName);
+  const phoneCell = `<div class="site-phone use-phone-col"><input id="chk-grp-${slug}" type="checkbox" data-action="toggle-group" data-group="${eg}"${g.enabled ? ' checked' : ''}${dis} aria-label="Use phone for ${escapeHtml(displayName)}"><label class="mobile-label" for="chk-grp-${slug}">Use phone</label></div>`;
   return `<div class="site-item"><div class="site-row">` +
-    `<div class="site-main">` +
-    `<input id="chk-grp-${slug}" type="checkbox" data-action="toggle-group" data-group="${eg}"${g.enabled ? ' checked' : ''}${dis}>` +
-    `<label class="site-name-wrap" for="chk-grp-${slug}"><span class="site-name">${escapeHtml(displayName)}</span>` +
-    `<span class="site-domain">${escapeHtml(domainSummary(g))}</span></label></div>` +
+    `<div class="site-main"><span class="site-name">${escapeHtml(displayName)}</span><span class="site-domain">${escapeHtml(domainSummary(g))}</span></div>` +
+    `${dnsCell}${phoneCell}` +
     `<div class="site-usage"><span class="mobile-label">Usage today</span>${formatBytes(g.bytes_today)}${statusBadge(g) ? '<br>' + statusBadge(g) : ''}</div>` +
     `<div class="site-limit"><label class="mobile-label" for="lim-grp-${slug}">Daily limit (MB)</label>` +
     `<div class="input-group"><input id="lim-grp-${slug}" type="number" min="0" step="1" value="${escapeHtml(mbVal)}" aria-label="Daily limit in MB for ${escapeHtml(displayName)}"${dis}>` +
     `<button class="secondary" type="button" data-action="save-limit" data-group="${eg}" data-input="lim-grp-${slug}" data-err="err-grp-${slug}"${dis}>Save</button></div>` +
-    (mbVal === '' ? '<span class="muted">No limit</span>' : '') +
-    `<p id="err-grp-${slug}" class="field-error" role="alert"></p></div>` +
+    (mbVal === '' ? '<span class="muted">No limit</span>' : '') + `<p id="err-grp-${slug}" class="field-error" role="alert"></p></div>` +
     `<button class="secondary site-expand" type="button" data-action="expand" data-group="${eg}" aria-expanded="${open ? 'true' : 'false'}"${dis}>${open ? 'Hide' : 'Details'}</button>` +
     `</div>${details}</div>`;
 }
 
 function renderHosts(data) {
+  const card = document.getElementById('sitesCard');
+  if (card) card.classList.toggle('no-phone', !isPaired);
   const container = document.getElementById('hostsBody');
   const groups = data.groups || [];
+  const providers = dnsProviders(data);
+  const siteProviders = data.site_providers || {};
   const hasCustom = groups.some(g => !g.is_claude);
   const emptyNote = hasCustom ? '' : '<p class="empty-state">Add a site above to send it over mobile data</p>';
   if (!groups.length) { container.innerHTML = emptyNote; return; }
   const activeEl = document.activeElement;
   const activeId = activeEl && container.contains(activeEl) ? activeEl.id : '';
   const activeVal = activeId ? activeEl.value : '';
-  container.innerHTML = emptyNote + groups.map(renderGroupItem).join('');
+  container.innerHTML = emptyNote + groups.map(g => renderGroupItem(g, providers, siteProviders)).join('');
   if (activeId) {
     const restored = document.getElementById(activeId);
     if (restored) { restored.value = activeVal; restored.focus(); }
@@ -149,22 +151,14 @@ function renderLog(data) {
   const list = document.getElementById('blockedLog');
   const entries = (data.blocked_log || []).slice().reverse();
   if (!entries.length) { list.innerHTML = '<li class="muted">No blocked sites recorded yet.</li>'; return; }
-  list.innerHTML = entries.map(e => {
-    const t = new Date((e.ts || 0) * 1000).toLocaleTimeString();
-    return `<li><code>${escapeHtml(e.host)}</code>, ${escapeHtml(e.reason)} <span class="muted">(${t})</span></li>`;
-  }).join('');
+  list.innerHTML = entries.map(e => `<li><code>${escapeHtml(e.host)}</code>, ${escapeHtml(e.reason)} <span class="muted">(${new Date((e.ts || 0) * 1000).toLocaleTimeString()})</span></li>`).join('');
 }
-
 function renderEvents(data) {
   const list = document.getElementById('eventLog');
   if (!list) return;
   const entries = (data.events || []).slice().reverse();
   if (!entries.length) { list.innerHTML = '<li class="muted">No events recorded yet.</li>'; return; }
-  list.innerHTML = entries.map(e => {
-    const evName = EVENT_LABELS[e.event] || e.event;
-    const detail = e.detail ? `, ${escapeHtml(e.detail)}` : '';
-    return `<li><span class="muted">${escapeHtml(e.ts)}</span> <strong>${escapeHtml(evName)}</strong>${detail}</li>`;
-  }).join('');
+  list.innerHTML = entries.map(e => `<li><span class="muted">${escapeHtml(e.ts)}</span> <strong>${escapeHtml(EVENT_LABELS[e.event] || e.event)}</strong>${e.detail ? `, ${escapeHtml(e.detail)}` : ''}</li>`).join('');
 }
 
 function showUndo(payload) {
@@ -181,10 +175,12 @@ function hideUndo() {
 function syncCardOrder(paired) {
   const main = document.getElementById('mainContent');
   const pairCard = document.getElementById('pairDetails');
+  const provCard = document.getElementById('dnsProvidersCard');
   const sitesCard = document.getElementById('sitesCard');
   if (!main || !pairCard || !sitesCard) return;
   if (!paired) {
-    if (pairCard.nextElementSibling !== sitesCard) main.insertBefore(pairCard, sitesCard);
+    const target = provCard || sitesCard;
+    if (pairCard.nextElementSibling !== target) main.insertBefore(pairCard, target);
     if (!window.pairTouched) pairCard.open = true;
   } else if (sitesCard.nextElementSibling !== pairCard) {
     main.insertBefore(pairCard, sitesCard.nextElementSibling);
@@ -205,6 +201,7 @@ function markStopped(message) {
   notice.textContent = message;
   notice.style.display = 'block';
   document.getElementById('plainGuide').textContent = 'Stopped.';
+  const dg = document.getElementById('dnsGuide'); if (dg) dg.textContent = 'Stopped.';
   document.getElementById('phoneStatus').textContent = '';
   document.getElementById('totalMobileUsage').textContent = '';
   const loading = document.querySelector('#hostsBody .empty-state');
@@ -273,21 +270,17 @@ async function refresh() {
   isActive = !!data.active;
   isWantedOn = !!data.wanted_on;
   isPaired = !!data.paired;
+  updateDnsCard(data);
   syncCardOrder(isPaired);
-
+  const sTitle = document.getElementById('statusCardTitle');
+  if (sTitle) sTitle.textContent = isActive ? 'Mobile data: on' : 'Mobile data: off';
   const btn = document.getElementById('toggleBtn');
   const hint = document.getElementById('toggleHint');
-  if (!isPaired) {
-    btn.textContent = 'Start'; btn.className = 'on'; btn.disabled = true;
-    hint.textContent = 'Pair a phone first using the QR code below.';
-  } else if (isActive) {
-    btn.textContent = 'Stop'; btn.className = 'off'; btn.disabled = false; hint.textContent = '';
-  } else if (isWantedOn) {
-    btn.textContent = 'Stop (waiting for phone)'; btn.className = 'off'; btn.disabled = false; hint.textContent = '';
-  } else {
-    btn.textContent = 'Start'; btn.className = 'on'; btn.disabled = false; hint.textContent = '';
-  }
-  if (data.active || !window.browserTouched) document.getElementById('browserProxy').checked = !!data.browser_proxy;
+  if (!isPaired) { btn.textContent = 'Start'; btn.className = 'on'; btn.disabled = true; hint.textContent = 'Pair a phone first using the QR code below.'; }
+  else if (isActive) { btn.textContent = 'Stop'; btn.className = 'off'; btn.disabled = false; hint.textContent = ''; }
+  else if (isWantedOn) { btn.textContent = 'Stop (waiting for phone)'; btn.className = 'off'; btn.disabled = false; hint.textContent = ''; }
+  else { btn.textContent = 'Start'; btn.className = 'on'; btn.disabled = false; hint.textContent = ''; }
+  if (data.active || data.dns_enabled || !window.browserTouched) document.getElementById('browserProxy').checked = !!data.browser_proxy;
   updateGuide(data);
 
   const notice = document.getElementById('notice');
@@ -336,12 +329,15 @@ document.getElementById('hostsBody').addEventListener('click', async (ev) => {
     const inp = document.getElementById(btn.dataset.input);
     const ok = await postJson('/api/limits', { group: btn.dataset.group, group_limit_mb: inp ? inp.value : '' }, btn.dataset.err, btn.dataset.input);
     if (ok) await refresh();
+  } else if (act === 'test-dns') {
+    await runSiteDnsTest(btn);
   } else if (act === 'remove-group') {
     const grpName = btn.dataset.group;
     const grp = (lastStatus && lastStatus.groups || []).find(g => g.group === grpName);
+    const sp = (lastStatus && lastStatus.site_providers) || {};
     const snapshot = grp ? {
       label: grpName, group: grpName, group_limit_bytes: grp.limit_bytes || 0,
-      hosts: (grp.hosts || []).map(h => ({ host: h.host, enabled: !!h.enabled, limit_bytes: h.limit_bytes || 0 }))
+      hosts: (grp.hosts || []).map(h => ({ host: h.host, enabled: !!h.enabled, limit_bytes: h.limit_bytes || 0, provider_id: sp[h.host] || '' }))
     } : null;
     if (await postJson('/api/groups/remove', { group: grpName }, 'sitesError')) {
       if (snapshot && snapshot.hosts.length) showUndo(snapshot);
@@ -350,7 +346,8 @@ document.getElementById('hostsBody').addEventListener('click', async (ev) => {
   } else if (act === 'remove-host') {
     const hostName = btn.dataset.host;
     const found = (lastStatus && lastStatus.hosts || []).find(h => h.host === hostName);
-    const snapshot = found ? { label: hostName, group: '', group_limit_bytes: 0, hosts: [{ host: hostName, enabled: !!found.enabled, limit_bytes: found.limit_bytes || 0 }] } : null;
+    const sp = (lastStatus && lastStatus.site_providers) || {};
+    const snapshot = found ? { label: hostName, group: '', group_limit_bytes: 0, hosts: [{ host: hostName, enabled: !!found.enabled, limit_bytes: found.limit_bytes || 0, provider_id: sp[hostName] || '' }] } : null;
     if (await postJson('/api/hosts/remove', { host: hostName }, 'sitesError')) {
       if (snapshot) showUndo(snapshot);
       await refresh();
@@ -359,12 +356,15 @@ document.getElementById('hostsBody').addEventListener('click', async (ev) => {
 });
 
 document.getElementById('hostsBody').addEventListener('change', async (ev) => {
-  const inp = ev.target.closest('input[data-action]');
+  const inp = ev.target.closest('input[data-action], select[data-action]');
   if (!inp || isStopped) return;
   if (inp.dataset.action === 'toggle-group') {
     if (await postJson('/api/groups/toggle', { group: inp.dataset.group, enabled: inp.checked }, 'sitesError')) await refresh();
   } else if (inp.dataset.action === 'toggle-host') {
     if (await postJson('/api/hosts/toggle', { host: inp.dataset.host, enabled: inp.checked }, 'sitesError')) await refresh();
+  } else if (inp.dataset.action === 'set-dns') {
+    const payload = inp.dataset.group ? { group: inp.dataset.group, provider_id: inp.value } : { host: inp.dataset.host, provider_id: inp.value };
+    if (await postJson('/api/dns/site', payload, 'sitesError')) await refresh();
   }
 });
 
@@ -386,6 +386,7 @@ document.getElementById('undoRemoveBtn').addEventListener('click', async () => {
     if (!added) return;
     if (!h.enabled) await postJson('/api/hosts/toggle', { host: h.host, enabled: false }, 'sitesError');
     if (h.limit_bytes > 0) await postJson('/api/limits', { site_host: h.host, site_limit_bytes: h.limit_bytes }, 'sitesError');
+    if (h.provider_id) await postJson('/api/dns/site', { host: h.host, provider_id: h.provider_id }, 'sitesError');
   }
   if (item.group && item.group_limit_bytes > 0) {
     await postJson('/api/limits', { group: item.group, group_limit_bytes: item.group_limit_bytes }, 'sitesError');
@@ -401,14 +402,19 @@ document.getElementById('toggleBtn').addEventListener('click', async () => {
   if (!isPaired) { setMsg('toggleHint', 'Pair a phone first using the QR code below.'); return; }
   const path = (isActive || isWantedOn) ? '/api/off' : '/api/on';
   const ok = await postJson(path, { browser_proxy: document.getElementById('browserProxy').checked }, 'toggleError');
-  if (ok) await refresh();
+  if (!ok) return;
+  if (ok.settings_changed) setMsg('restartBanner', 'Restart Claude Code if it is already open.');
+  else if ((isActive || isWantedOn) && !isDnsEnabled) setMsg('restartBanner', '');
+  await refresh();
 });
 
 document.getElementById('browserProxy').addEventListener('change', async (ev) => {
   window.browserTouched = true;
-  if (!isActive) return;
-  const ok = await postJson('/api/on', { browser_proxy: ev.target.checked }, 'toggleError');
-  if (ok) await refresh();
+  if (isActive) {
+    if (await postJson('/api/on', { browser_proxy: ev.target.checked }, 'toggleError')) await refresh();
+  } else if (isDnsEnabled) {
+    if (await postJson('/api/dns/on', { browser_proxy: ev.target.checked }, 'dnsToggleError')) await refresh();
+  }
 });
 
 document.getElementById('testBtn').addEventListener('click', async () => {
@@ -460,9 +466,13 @@ document.getElementById('addHostForm').addEventListener('submit', async (ev) => 
   addingHost = true;
   try {
     setMsg('addHostMsg', '');
+    const provSel = document.getElementById('manualHostProvider');
+    const chosenPid = provSel ? provSel.value : '';
     const data = await postJson('/api/hosts/add', { host: inp.value }, 'addHostError', 'manualHostInput');
     if (!data) return;
+    if (chosenPid) await postJson('/api/dns/site', { host: data.host, provider_id: chosenPid }, 'addHostError');
     inp.value = '';
+    if (provSel) provSel.value = '';
     if (data.already_in_list) {
       const note = data.was_enabled
         ? `${data.host} is already in the list.`

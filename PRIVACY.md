@@ -7,7 +7,7 @@ PhoneLane has no account, no ads and no analytics. Nothing reaches the developer
 **What leaves your phone**
 
 - Traffic you route goes to the sites your apps and laptop ask for, over mobile data or Wi-Fi.
-- Private DNS: for the apps you choose, DNS lookups go to the provider you entered. Its privacy policy applies. Nothing is preset.
+- Private DNS: for the apps or sites you choose (phone app or laptop part), DNS lookups go to the provider you picked. That provider learns the names you look up with it, and its privacy policy applies. On the phone nothing is preset; on the laptop Cloudflare, Google and Quad9 are listed for you to pick, and nothing is used until you choose one and start Private DNS.
 - Mobile-data fallback: for apps with it on, PhoneLane makes test TLS connections, with no app data, to sites those apps open.
 - Check for updates: only when you tap it, the app asks GitHub for the latest release. The button is hidden when F-Droid installed the app.
 

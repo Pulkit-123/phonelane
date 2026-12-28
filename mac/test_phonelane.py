@@ -10,16 +10,15 @@ import urllib.error
 import urllib.request
 from unittest import mock
 
+import phonelane
 from phone_client import compute_pair_hmac
+from phonelane import PhoneLaneController, PhoneLaneServer
 from phonelane_test_helpers import PhoneLaneTestCase
 from state_store import (
     apply_claude_settings,
     restore_claude_settings,
     save_json_dict,
 )
-
-import phonelane
-from phonelane import PhoneLaneController, PhoneLaneServer
 
 
 def _ok_status(_ip: str, _port: int, _token: str) -> dict[str, object]:

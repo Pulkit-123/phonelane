@@ -1,18 +1,17 @@
-import json
+import socket
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-import socket
-import threading
-import time
-
 import platform_support
-import relay
 import state_store
 import traffic_rules
+
+import relay
 
 
 class ReviewFixTests(unittest.TestCase):
@@ -35,7 +34,7 @@ class ReviewFixTests(unittest.TestCase):
             near, far = socket.socketpair()
             with near, far:
                 seen = []
-                hooks = SimpleNamespace(direct_prober=lambda h, p: (wifi_ok, ""), on_refused=seen.append)
+                hooks = SimpleNamespace(direct_prober=lambda h, p, ok=wifi_ok: (ok, ""), on_refused=seen.append)
                 refused = relay._refuse_if_wifi_blocked(near, ("api.anthropic.com", 443), phone, hooks)
                 self.assertEqual(refused, not wifi_ok)
                 self.assertEqual(seen, [] if wifi_ok else ["api.anthropic.com"])

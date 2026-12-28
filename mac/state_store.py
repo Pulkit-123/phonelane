@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import platform_support
+from dns_wire import BUILTIN_IDS, validate_provider_address, validate_provider_name
 from traffic_rules import (
     DEFAULT_RESET_TIME_MINS,
     DEFAULT_RESTORE_DELAY_SECS,
@@ -240,6 +241,48 @@ def _sanitize_blocked_log(raw: Any) -> list[dict[str, Any]]:
     return out
 
 
+def _clean_dns_provider(entry: Any, seen_ids: set[str]) -> dict[str, str] | None:
+    if not isinstance(entry, dict):
+        return None
+    pid, name, addr = entry.get("id"), entry.get("name"), entry.get("address")
+    if not (isinstance(pid, str) and pid and pid not in BUILTIN_IDS and pid not in seen_ids):
+        return None
+    if not (isinstance(name, str) and isinstance(addr, str)):
+        return None
+    try:
+        clean_name = validate_provider_name(name)
+        parsed = validate_provider_address(addr)
+    except ValueError:
+        return None
+    seen_ids.add(pid)
+    return {"id": pid, "name": clean_name, "address": parsed.canonical}
+
+
+def _sanitize_dns_providers(raw: Any) -> list[dict[str, str]]:
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
+    for entry in raw:
+        cleaned = _clean_dns_provider(entry, seen_ids)
+        if cleaned is not None:
+            out.append(cleaned)
+    return out
+
+
+def _sanitize_site_providers(raw: Any) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, str] = {}
+    for k, v in raw.items():
+        if not (isinstance(k, str) and isinstance(v, str) and v.strip()):
+            continue
+        host = normalize_host(k)
+        if host:
+            out[host] = v.strip()
+    return out
+
+
 def _sanitize_strings(raw: Any) -> list[str]:
     return [v for v in raw if isinstance(v, str) and v] if isinstance(raw, list) else []
 
@@ -250,7 +293,7 @@ def sanitize_state_dict(loaded: dict[str, Any]) -> dict[str, Any]:
     for key in ("phone_ip", "cert_fp", "auto_restored_msg", "token"):
         if not isinstance(state.get(key), str):
             state[key] = ""
-    for key in ("active", "wanted_on", "last_action_off", "browser_proxy"):
+    for key in ("active", "wanted_on", "last_action_off", "browser_proxy", "dns_enabled"):
         state[key] = bool(state.get(key, False))
     port = _as_nonneg_int(state.get("proxy_port", 8765), 8765)
     state["proxy_port"] = port if 1 <= port <= 65535 else 8765
@@ -271,6 +314,8 @@ def sanitize_state_dict(loaded: dict[str, Any]) -> dict[str, Any]:
     state["campus_ok_map"] = {k: bool(v) for k, v in raw_campus.items() if isinstance(k, str)} if isinstance(raw_campus, dict) else {}
     state["custom_hosts"] = _sanitize_custom_hosts(state.get("custom_hosts"))
     state["blocked_log"] = _sanitize_blocked_log(state.get("blocked_log"))
+    state["dns_providers"] = _sanitize_dns_providers(state.get("dns_providers"))
+    state["site_providers"] = _sanitize_site_providers(state.get("site_providers"))
     for key in ("settings_backup", "mac_backup"):
         if key in state and not isinstance(state.get(key), dict):
             state.pop(key, None)

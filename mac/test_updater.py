@@ -17,9 +17,8 @@ from typing import Any
 from unittest import mock
 
 import updater
-from phonelane_test_helpers import PhoneLaneTestCase
-
 from phonelane import PhoneLaneServer
+from phonelane_test_helpers import PhoneLaneTestCase
 
 
 def _build_zip(entries: list[tuple[str, bytes, int]]) -> bytes:

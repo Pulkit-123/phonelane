@@ -14,13 +14,20 @@ from pathlib import Path
 from typing import Any
 
 import phone_client
-import state_store
 import platform_support
+import state_store
 import updater
+from dns_store import PrivateDnsManager
 from event_log import EventLog
-from relay import DEFAULT_RELAY_PORT, RelayPolicyHooks, RelayTarget
-from traffic_rules import DEFAULT_RESET_TIME_MINS, DEFAULT_RESTORE_DELAY_SECS
+from traffic_rules import (
+    CLAUDE_HOSTS,
+    DEFAULT_RESET_TIME_MINS,
+    DEFAULT_RESTORE_DELAY_SECS,
+    host_group_name,
+)
 from traffic_store import TrafficPolicyManager
+
+from relay import DEFAULT_RELAY_PORT, RelayPolicyHooks, RelayTarget
 
 DEFAULT_PORT = 8766
 MAX_KNOWN_IPS = 5
@@ -70,10 +77,20 @@ class PhoneLaneController:
         self.state = self._load_or_init_state()
         self.event_log = EventLog(self.state_dir / "events.log", self._now)
         self.traffic = TrafficPolicyManager(self.lock, self.state, self.state_path, self._now)
+        self.dns = PrivateDnsManager(self.lock, self.state, self.state_path)
         self.traffic.on_hosts_changed = self.push_config_best_effort
         self.traffic.on_event = self.event_log.record
-        if self.state.get("active") or isinstance(self.state.get("settings_backup"), dict) or isinstance(self.state.get("mac_backup"), dict):
-            self._restore_settings(clear_wanted=False, reason="Recovered after an unexpected stop. Settings were restored.")
+        if (
+            self.state.get("active")
+            or self.state.get("dns_enabled")
+            or isinstance(self.state.get("settings_backup"), dict)
+            or isinstance(self.state.get("mac_backup"), dict)
+        ):
+            self._restore_settings(
+                clear_wanted=False,
+                reason="Recovered after an unexpected stop. Settings were restored.",
+                force=True,
+            )
         if self._should_auto_enable_at_start():
             self.state["wanted_on"] = True
             with contextlib.suppress(OSError):
@@ -98,6 +115,7 @@ class PhoneLaneController:
         for k, v in defaults.items():
             loaded.setdefault(k, v)
         TrafficPolicyManager.init_state_defaults(loaded, self.clock())
+        PrivateDnsManager.init_state_defaults(loaded)
         with contextlib.suppress(OSError):
             state_store.save_json_dict(self.state_path, loaded)
         return loaded
@@ -121,11 +139,12 @@ class PhoneLaneController:
         return self.clock()
 
     def _probe_direct(self, host: str, port: int) -> tuple[bool, str]:
-        return self.direct_prober(host, port)
+        return self.dns.probe_direct(host, port, self.direct_prober)
 
     def get_relay_policy_hooks(self, sync_probe: bool = False) -> RelayPolicyHooks:
         hooks = self.traffic.make_relay_hooks(direct_prober=self._probe_direct, sync_probe=sync_probe)
         hooks.on_refused = self._note_refused
+        hooks.resolve_private_dns = self.dns.resolve_for_host
         return hooks
 
     def _note_refused(self, host: str) -> None:
@@ -188,9 +207,12 @@ class PhoneLaneController:
             except (OSError, subprocess.SubprocessError):
                 self.state["mac_backup"] = mac_backup
 
-    def _apply_on_locked(self, phone_ip: str, proxy_port: int, browser_proxy: bool) -> None:
+    def _ensure_settings_applied_locked(self, browser_proxy: bool) -> bool:
+        """Apply HTTPS_PROXY and optional PAC; returns True only if settings.json changed."""
         prev = dict(self.state)
-        applied = state_store.apply_claude_settings(self.settings_path, self._relay_url())
+        relay_url = self._relay_url()
+        already_set = state_store.settings_has_proxy(self.settings_path, relay_url)
+        applied = state_store.apply_claude_settings(self.settings_path, relay_url)
         # An existing backup holds the user's own values; `applied` may only hold our proxy.
         existing = self.state.get("settings_backup")
         settings_backup = existing if isinstance(existing, dict) else applied
@@ -198,16 +220,35 @@ class PhoneLaneController:
         try:
             mac_backup = self._sync_mac_autoproxy_locked(browser_proxy)
             self.state.update({
+                "browser_proxy": browser_proxy,
+                "settings_backup": settings_backup,
+                "mac_backup": mac_backup,
+                "auto_restored_msg": "",
+            })
+            state_store.save_json_dict(self.state_path, self.state)
+            if not already_set:
+                print(f"PhoneLane set HTTPS_PROXY in {self.settings_path}. Stop or Quit puts it back; by hand, delete that line.")
+            return not already_set
+        except BaseException:
+            self._rollback_apply_locked(prev, settings_backup, mac_backup)
+            raise
+
+    def _apply_on_locked(self, phone_ip: str, proxy_port: int, browser_proxy: bool) -> bool:
+        prev = dict(self.state)
+        changed = self._ensure_settings_applied_locked(browser_proxy)
+        try:
+            self.state.update({
                 "phone_ip": phone_ip, "proxy_port": proxy_port, "active": True,
-                "wanted_on": True, "last_action_off": False, "browser_proxy": browser_proxy,
-                "settings_backup": settings_backup, "mac_backup": mac_backup, "auto_restored_msg": "",
+                "wanted_on": True, "last_action_off": False,
             })
             self._record_known_ip_locked(phone_ip)
             state_store.save_json_dict(self.state_path, self.state)
-            if not prev.get("active"):
-                print(f"PhoneLane set HTTPS_PROXY in {self.settings_path}. Stop or Quit puts it back; by hand, delete that line.")
+            return changed
         except BaseException:
-            self._rollback_apply_locked(prev, settings_backup, mac_backup)
+            settings_backup = self.state.get("settings_backup")
+            mac_backup = self.state.get("mac_backup")
+            if isinstance(settings_backup, dict):
+                self._rollback_apply_locked(prev, settings_backup, mac_backup if isinstance(mac_backup, dict) else None)
             raise
 
     def _sync_mac_autoproxy_locked(self, browser_proxy: bool) -> dict[str, Any] | None:
@@ -220,27 +261,34 @@ class PhoneLaneController:
             state_store.restore_mac_autoproxy(existing)
         return None
 
-    def _restore_settings(self, clear_wanted: bool, reason: str = "") -> bool:
-        """Put the user's settings back. False: Claude may still point at the relay; backup kept."""
+    def _restore_backups_locked(self) -> tuple[bool, bool]:
+        had_backup, restored = False, True
+        settings_backup = self.state.get("settings_backup")
+        if isinstance(settings_backup, dict):
+            restored = state_store.restore_claude_settings(self.settings_path, settings_backup)
+            if restored:
+                self.state.pop("settings_backup", None)
+                had_backup = True
+        mac_backup = self.state.get("mac_backup")
+        if isinstance(mac_backup, dict):
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
+                state_store.restore_mac_autoproxy(mac_backup)
+                self.state.pop("mac_backup", None)
+            had_backup = True
+        return had_backup, restored
+
+    def _restore_settings(
+        self, clear_wanted: bool, reason: str = "", *, force: bool = False, clear_active: bool = True
+    ) -> bool:
+        """Put the user's settings back when both switches are off (or force=True)."""
         had_backup, restored = False, True
         with self.lock:
-            settings_backup = self.state.get("settings_backup")
-            if isinstance(settings_backup, dict):
-                restored = state_store.restore_claude_settings(self.settings_path, settings_backup)
-                if restored:
-                    self.state.pop("settings_backup", None)
-                    had_backup = True
-            mac_backup = self.state.get("mac_backup")
-            if isinstance(mac_backup, dict):
-                with contextlib.suppress(OSError, subprocess.SubprocessError):
-                    state_store.restore_mac_autoproxy(mac_backup)
-                    self.state.pop("mac_backup", None)
-                had_backup = True
-            self.state["active"] = False
-            if clear_wanted:
-                self.state["wanted_on"] = False
-                self.state["auto_restored_msg"] = ""
-                self.last_ok_time = None
+            self._clear_switches_locked(clear_wanted, force=force, clear_active=clear_active)
+            keep_open = not force and (
+                bool(self.state.get("active", False)) or bool(self.state.get("dns_enabled", False))
+            )
+            if not keep_open:
+                had_backup, restored = self._restore_backups_locked()
             if reason:
                 self.state["auto_restored_msg"] = reason
             if not restored:
@@ -251,8 +299,20 @@ class PhoneLaneController:
             self.event_log.record("settings restored")
         return restored
 
-    def _restore_or_raise(self, clear_wanted: bool, reason: str = "") -> None:
-        if not self._restore_settings(clear_wanted, reason):
+    def _clear_switches_locked(self, clear_wanted: bool, *, force: bool, clear_active: bool) -> None:
+        if clear_active or force:
+            self.state["active"] = False
+        if force:
+            self.state["dns_enabled"] = False
+        if clear_wanted:
+            self.state["wanted_on"] = False
+            self.state["auto_restored_msg"] = ""
+            self.last_ok_time = None
+
+    def _restore_or_raise(
+        self, clear_wanted: bool, reason: str = "", *, force: bool = False, clear_active: bool = True
+    ) -> None:
+        if not self._restore_settings(clear_wanted, reason, force=force, clear_active=clear_active):
             raise RuntimeError(_RESTORE_FAILED_MSG)
 
     def pair_phone(self, phone_ip: str, proxy_port: int, cert_fp: str = "") -> None:
@@ -308,10 +368,55 @@ class PhoneLaneController:
             "paired": bool(phone_ip), "auto_restored_msg": msg, "phone_status": phone_status,
             "refused_reason": refused_reason, "laptop_bytes_today": laptop_bytes,
             "laptop_limit_bytes": laptop_limit, "boot_id": self.boot_id, "version": updater.VERSION,
-            "events": self.event_log.tail(), **self.traffic.status_fields(),
+            "events": self.event_log.tail(), **self.traffic.status_fields(), **self.dns.status_fields(),
         }
 
-    def turn_on(self, browser_proxy: bool) -> None:
+    def turn_dns_on(self, browser_proxy: bool | None = None) -> bool:
+        """Enable Private DNS (works with no phone paired). Returns True if settings.json changed."""
+        with self.lock:
+            bp = bool(self.state.get("browser_proxy", False)) if browser_proxy is None else bool(browser_proxy)
+            changed = self._ensure_settings_applied_locked(bp)
+            self.state["dns_enabled"] = True
+            state_store.save_json_dict(self.state_path, self.state)
+        self.event_log.record("private dns on")
+        return changed
+
+    def turn_dns_off(self) -> None:
+        with self.lock:
+            self.state["dns_enabled"] = False
+            state_store.save_json_dict(self.state_path, self.state)
+        self._restore_or_raise(clear_wanted=False, clear_active=False)
+        self.event_log.record("private dns off")
+
+    def set_group_provider(self, raw_group: str, provider_id: str) -> None:
+        group = raw_group.strip().lower()
+        if group == "claude":
+            hosts = list(CLAUDE_HOSTS)
+        else:
+            with self.lock:
+                hosts = [
+                    str(h["host"])
+                    for h in self.state.get("custom_hosts", [])
+                    if h.get("host") and host_group_name(str(h["host"])) == group
+                ]
+        self.dns.set_group_provider(group, hosts, provider_id)
+
+    def remove_host_with_dns(self, raw_host: str) -> None:
+        self.traffic.remove_host(raw_host)
+        self.dns.drop_hosts([raw_host])
+
+    def remove_group_with_dns(self, raw_group: str) -> None:
+        group = raw_group.strip().lower()
+        with self.lock:
+            members = [
+                str(h["host"])
+                for h in self.state.get("custom_hosts", [])
+                if h.get("host") and host_group_name(str(h["host"])) == group
+            ]
+        self.traffic.remove_group(raw_group)
+        self.dns.drop_hosts(members)
+
+    def turn_on(self, browser_proxy: bool) -> bool:
         with self.lock:
             phone_ip, proxy_port, cert_fp, token = self._phone_conn_fields_locked()
         if not phone_ip:
@@ -327,11 +432,12 @@ class PhoneLaneController:
 
         with self.lock:
             was_active = bool(self.state.get("active", False))
-            self._apply_on_locked(phone_ip, proxy_port, browser_proxy)
+            changed = self._apply_on_locked(phone_ip, proxy_port, browser_proxy)
             self.last_ok_time = self.clock()
         if not was_active:
             self.event_log.record("on", "browser" if browser_proxy else "claude")
         self.push_config_best_effort()
+        return changed
 
     def turn_off(self, reason: str = "") -> None:
         with self.lock:
@@ -342,12 +448,12 @@ class PhoneLaneController:
     def request_quit(self) -> None:
         with self.lock:
             self.state["last_action_off"] = True
-        self._restore_or_raise(clear_wanted=True)
+        self._restore_or_raise(clear_wanted=True, force=True)
         self.event_log.record("exit", "quit")
         self.should_quit = True
 
     def request_restart(self) -> None:
-        self._restore_or_raise(clear_wanted=False)
+        self._restore_or_raise(clear_wanted=False, force=True)
         self.should_restart = True
 
     def check_for_updates(self) -> dict[str, Any]:
@@ -357,7 +463,7 @@ class PhoneLaneController:
         return updater.apply_update(install_dir=Path(__file__).resolve().parent.parent)
 
     def shutdown_restore(self) -> bool:
-        return self._restore_settings(clear_wanted=False)
+        return self._restore_settings(clear_wanted=False, force=True)
 
     def run_test(self) -> dict[str, Any]:
         with self.lock:
@@ -370,10 +476,10 @@ class PhoneLaneController:
 
     def build_pac(self) -> str:
         with self.lock:
-            active = bool(self.state.get("active", False))
-            phone_ip = str(self.state.get("phone_ip", ""))
+            phone_on = bool(self.state.get("active", False)) and bool(self.state.get("phone_ip", ""))
+            dns_on = bool(self.state.get("dns_enabled", False))
             browser_proxy = bool(self.state.get("browser_proxy", False))
-        if not active or not phone_ip or not browser_proxy:
+        if not (phone_on or dns_on) or not browser_proxy:
             return 'function FindProxyForURL(url, host) { return "DIRECT"; }\n'
         return (
             "function FindProxyForURL(url, host) {\n"
@@ -447,7 +553,15 @@ class PhoneLaneController:
         return True
 
     def _exit_after_timeout(self, message: str) -> None:
-        if not self._restore_settings(clear_wanted=True, reason=message):
+        if self.dns.is_enabled():
+            note = message.replace("PhoneLane stopped", "Mobile data stopped").replace(
+                "Settings were restored.", "Private DNS stayed on."
+            )
+            self._restore_settings(clear_wanted=True, reason=note)
+            self.event_log.record("phone lost", "auto-stop")
+            return
+        # Private DNS may have been started since the check above: then stay running.
+        if not self._restore_settings(clear_wanted=True, reason=message) or self.dns.is_enabled():
             return
         self.event_log.record("exit", "timeout")
         self.should_quit = True
@@ -474,7 +588,7 @@ class PhoneLaneController:
             msg = f"PhoneLane stopped because your laptop slept for over {mins} minutes without the phone. Settings were restored."
             self._exit_after_timeout(msg)
             return
-        self.traffic.probe_campus_hosts_if_needed((self.lan_ip_getter(), self.gateway_finder()), self.direct_prober)
+        self.traffic.probe_campus_hosts_if_needed((self.lan_ip_getter(), self.gateway_finder()), self._probe_direct)
         if self._try_saved_phone(phone_ip, proxy_port, token, cert_fp, current, browser_proxy):
             return
         if wanted_on:
@@ -507,7 +621,8 @@ class PhoneLaneController:
             self._exit_after_timeout(f"PhoneLane stopped because your phone did not answer for {reset_mins} minutes. Settings were restored.")
         elif action == "restore":
             self.event_log.record("phone lost", f"{int(restore_secs)}s")
-            msg = f"Waiting for phone. It did not answer for {int(restore_secs)} seconds, so settings were restored automatically."
+            done = "Private DNS stayed on" if self.dns.is_enabled() else "settings were restored automatically"
+            msg = f"Waiting for phone. It did not answer for {int(restore_secs)} seconds, so {done}."
             self._restore_settings(clear_wanted=False, reason=msg)
 
     def generate_qr(self, lan_ip: str) -> None:

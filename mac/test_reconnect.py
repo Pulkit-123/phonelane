@@ -8,10 +8,9 @@ import unittest
 import urllib.error
 import urllib.request
 
+from phonelane import PhoneLaneController, PhoneLaneServer
 from phonelane_test_helpers import PhoneLaneTestCase
 from state_store import save_json_dict
-
-from phonelane import PhoneLaneController, PhoneLaneServer
 
 
 def _ok_status(_ip: str, _port: int, _token: str) -> dict[str, object]:

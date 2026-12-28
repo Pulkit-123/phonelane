@@ -165,10 +165,23 @@ CONTROL_STYLE = THEME_CSS + """
   .qr-tile { display: inline-block; background: #ffffff; padding: 12px; border-radius: 12px; border: 1px solid var(--control-border); line-height: 0; max-width: 100%; }
   .qr-tile img { display: block; max-width: 100%; height: auto; }
   .action-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px 0; }
-  #toggleBtn { font-size: 20px; padding: 12px 24px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  #toggleBtn, #dnsToggleBtn { font-size: 20px; padding: 12px 24px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; font-weight: 600; }
   .on { background: var(--btn-on-bg); color: var(--btn-on-text); }
   #toggleBtn.off, .off { background: var(--btn-off-bg); color: var(--btn-off-text); border: 1px solid var(--btn-off-border); }
-  #toggleBtn:disabled { opacity: 0.6; cursor: not-allowed; }
+  #dnsToggleBtn.off { background: var(--btn-off-bg); color: var(--btn-off-text); border: 1px solid var(--btn-off-border); }
+  #toggleBtn:disabled, #dnsToggleBtn:disabled { opacity: 0.6; cursor: not-allowed; }
+  .switch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .switch-grid .card { margin-bottom: 16px; }
+  .provider-list { list-style: none; padding: 0; margin: 0 0 12px 0; display: flex; flex-direction: column; gap: 8px; }
+  .provider-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .provider-item:last-child { border-bottom: 0; }
+  .provider-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+  .provider-form { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin: 12px 0; }
+  .dns-select { font-size: 14px; padding: 8px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--input-bg); color: var(--text); max-width: 100%; min-width: 0; }
+  .dns-control-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .dns-test-msg { display: block; font-size: 14px; margin-top: 4px; overflow-wrap: anywhere; }
+  .dns-test-msg.ok { color: var(--state-ok-text); }
+  .dns-test-msg.err { color: var(--state-err-text); }
   button.secondary { font-size: 14px; font-weight: 600; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--btn-sec-border); background: var(--btn-sec-bg); color: var(--btn-sec-text); cursor: pointer; }
   textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px; margin-top: 4px; border-radius: 8px; border: 1px solid var(--control-border); background: var(--surface); color: inherit; }
   .report-preview { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
@@ -189,20 +202,23 @@ CONTROL_STYLE = THEME_CSS + """
   input[type="number"], input[type="text"] { font-size: 16px; padding: 8px 12px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--input-bg); color: var(--text); max-width: 100%; min-width: 0; }
   input[aria-invalid="true"] { border-color: var(--err); }
   .add-site-form { margin: 12px 0 16px 0; }
-  .add-site-row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
-  .add-site-row input { flex: 1 1 220px; }
+  .add-site-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+  .add-site-row input, .add-site-row select { width: 100%; }
   .field-error { color: var(--state-err-text); font-size: 14px; margin: 4px 0 0 0; display: none; overflow-wrap: anywhere; }
   .field-info { color: var(--muted); font-size: 14px; margin: 4px 0 0 0; display: none; overflow-wrap: anywhere; }
   .field-hint { color: var(--muted); font-size: 14px; margin: 0; overflow-wrap: anywhere; }
   .undo-bar { display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--surface-sub); border: 1px solid var(--control-border); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; }
   .undo-actions { display: flex; gap: 8px; align-items: center; }
-  .site-head { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(96px, 0.7fr) minmax(168px, 1fr) auto; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--control-border); font-size: 14px; font-weight: 600; color: var(--muted); }
+  .site-head { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(140px, 1.2fr) 72px minmax(72px, 0.7fr) minmax(148px, 1fr) auto; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--control-border); font-size: 14px; font-weight: 600; color: var(--muted); }
+  .no-phone .site-head, .no-phone .site-row { grid-template-columns: minmax(0, 1.2fr) minmax(140px, 1.2fr) minmax(72px, 0.7fr) minmax(148px, 1fr) auto; }
+  .no-phone .use-phone-col { display: none; }
   .site-list { display: flex; flex-direction: column; }
   .site-item { border-bottom: 1px solid var(--border); padding: 12px 0; }
   .site-item:last-child { border-bottom: 0; padding-bottom: 0; }
-  .site-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(96px, 0.7fr) minmax(168px, 1fr) auto; gap: 12px; align-items: center; }
-  .site-main { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
-  .site-main input[type="checkbox"] { margin: 4px 0 0 0; width: 16px; height: 16px; flex: 0 0 auto; accent-color: var(--text); }
+  .site-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(140px, 1.2fr) 72px minmax(72px, 0.7fr) minmax(148px, 1fr) auto; gap: 8px; align-items: center; }
+  .site-phone { display: flex; align-items: center; gap: 8px; }
+  .site-phone input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--text); }
+  .site-main { display: flex; flex-direction: column; min-width: 0; }
   .site-name-wrap { min-width: 0; }
   .site-name { font-size: 16px; font-weight: 600; display: block; overflow-wrap: anywhere; }
   .site-domain { font-size: 14px; color: var(--muted); display: block; overflow-wrap: anywhere; }
@@ -241,7 +257,7 @@ CONTROL_STYLE = THEME_CSS + """
   @media (max-width: 767px) {
     body { padding: 16px 12px 32px; }
     .site-head { display: none; }
-    .site-row { grid-template-columns: 1fr; gap: 12px; align-items: stretch; }
+    .site-row, .no-phone .site-row { grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: stretch; }
     .mobile-label { display: block; }
     .input-group { max-width: 240px; }
     .site-expand { justify-self: start; }

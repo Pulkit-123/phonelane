@@ -7,6 +7,7 @@ import urllib.parse
 
 import platform_support
 from control_script import CONTROL_SCRIPT_BODY
+from dns_script import DNS_SCRIPT_BODY
 from report_script import REPORT_SCRIPT_BODY
 from updater import VERSION
 from web_theme import (
@@ -78,15 +79,43 @@ def _render_pair_card(pair_url: str, qr_available: bool, paired: bool) -> str:
     )
 
 
-def _render_sites_card() -> str:
+def _render_dns_providers_card() -> str:
     return (
-        '  <section id="sitesCard" class="card">\n'
-        '    <h2 class="card-title">Sites routed over mobile data</h2>\n'
-        '    <p class="muted">Ticked sites use mobile data. <strong>Unticked sites use Wi-Fi, so a site this network blocks will stop working.</strong></p>\n'
+        '  <section id="dnsProvidersCard" class="card">\n'
+        '    <h2 class="card-title">DNS providers</h2>\n'
+        '    <ul id="dnsProvidersList" class="provider-list"><li class="muted">Loading providers...</li></ul>\n'
+        '    <div id="dnsUndoBar" class="undo-bar" role="status">\n'
+        '      <span id="dnsUndoText"></span>\n'
+        '      <div class="undo-actions">\n'
+        '        <button id="dnsUndoBtn" class="secondary" type="button">Undo</button>\n'
+        '        <button id="dnsDismissUndoBtn" class="secondary" type="button">Dismiss</button>\n'
+        "      </div>\n"
+        "    </div>\n"
+        '    <form id="dnsProviderForm" class="provider-form" novalidate>\n'
+        '      <div class="field-box"><label class="field-label" for="dnsProviderName">Name</label>'
+        '<input id="dnsProviderName" type="text" maxlength="60" placeholder="e.g. NextDNS" autocomplete="off"></div>\n'
+        '      <div class="field-box"><label class="field-label" for="dnsProviderAddr">Address</label>'
+        '<input id="dnsProviderAddr" type="text" maxlength="512" placeholder="https://1.1.1.1/dns-query or dns.quad9.net" autocomplete="off"></div>\n'
+        '      <button id="dnsProviderSaveBtn" class="secondary" type="submit">Save</button>\n'
+        "    </form>\n"
+        '    <p id="dnsProviderError" class="field-error" role="alert"></p>\n'
+        '    <p class="muted">Built-in providers cannot be removed. The provider you pick learns the names you look up with it.</p>\n'
+        "  </section>\n"
+    )
+
+
+def _render_sites_card(paired: bool) -> str:
+    no_phone_cls = "" if paired else " no-phone"
+    return (
+        f'  <section id="sitesCard" class="card{no_phone_cls}">\n'
+        '    <h2 class="card-title">Your sites</h2>\n'
+        '    <p class="muted">Pick a Private DNS provider for any site<span class="use-phone-col">, or tick Use phone to send it over mobile data</span>.</p>\n'
         '    <form id="addHostForm" class="add-site-form" novalidate>\n'
-        '      <label class="field-label" for="manualHostInput">Site or URL</label>\n'
         '      <div class="add-site-row">\n'
-        '        <input id="manualHostInput" type="text" placeholder="e.g. example.com" autocomplete="off">\n'
+        '        <div class="field-box"><label class="field-label" for="manualHostInput">Site or URL</label>'
+        '<input id="manualHostInput" type="text" placeholder="e.g. example.com" autocomplete="off"></div>\n'
+        '        <div class="field-box"><label class="field-label" for="manualHostProvider">Private DNS</label>'
+        '<select id="manualHostProvider" class="dns-select"><option value="">Network\'s DNS</option></select></div>\n'
         '        <button id="addHostBtn" class="secondary" type="submit">Add site</button>\n'
         "      </div>\n"
         '      <p id="addHostError" class="field-error" role="alert"></p>\n'
@@ -100,7 +129,8 @@ def _render_sites_card() -> str:
         "      </div>\n"
         "    </div>\n"
         '    <p id="sitesError" class="field-error" role="alert"></p>\n'
-        '    <div class="site-head" aria-hidden="true"><span>Site</span><span>Today</span><span>Daily limit (MB)</span><span></span></div>\n'
+        '    <div class="site-head" aria-hidden="true"><span>Site</span><span>Private DNS</span>'
+        '<span class="use-phone-col">Use phone</span><span>Today</span><span>Daily limit (MB)</span><span></span></div>\n'
         '    <div id="hostsBody" class="site-list"><p class="empty-state">Loading sites...</p></div>\n'
         "  </section>\n"
     )
@@ -168,8 +198,13 @@ def render_control_page(
     is_windows: bool | None = None,
 ) -> str:
     pair_card = _render_pair_card(pair_url, qr_available, paired)
-    sites_card = _render_sites_card()
-    middle_cards = f"{sites_card}{pair_card}" if paired else f"{pair_card}{sites_card}"
+    providers_card = _render_dns_providers_card()
+    sites_card = _render_sites_card(paired)
+    middle_cards = (
+        f"{providers_card}{sites_card}{pair_card}"
+        if paired
+        else f"{pair_card}{providers_card}{sites_card}"
+    )
     secondary_cards = _render_secondary_details()
     toggle_disabled = "" if paired else " disabled"
     toggle_hint = "" if paired else "Pair a phone first using the QR code below."
@@ -184,23 +219,37 @@ def render_control_page(
         '  <header class="header-bar"><h1>PhoneLane</h1>'
         f"{THEME_PICKER_HTML}</header>\n"
         '  <div id="notice" class="notice" role="status"></div>\n'
+        '  <div id="restartBanner" class="notice" role="status"></div>\n'
         '  <main id="mainContent">\n'
+        '  <div class="switch-grid">\n'
+        '  <section id="dnsCard" class="card">\n'
+        '    <h2 id="dnsCardTitle" class="card-title">Private DNS: off</h2>\n'
+        '    <p id="dnsGuide" class="guide">Checking status...</p>\n'
+        '    <div class="action-row"><button id="dnsToggleBtn" class="on" type="button">Start</button></div>\n'
+        '    <p id="dnsEmptyHint" class="field-info" role="status"></p>\n'
+        '    <p id="dnsToggleError" class="field-error" role="alert"></p>\n'
+        '    <p class="muted">Private DNS changes only the address a name resolves to; it cannot undo a block on the connection itself. Only apps that use the proxy are covered (Claude Code, and browsers when ticked).</p>\n'
+        '  </section>\n'
         '  <section id="statusCard" class="card">\n'
+        '    <h2 id="statusCardTitle" class="card-title">Mobile data: off</h2>\n'
         '    <p id="plainGuide" class="guide">Checking status...</p>\n'
         f'    <div class="action-row"><button id="toggleBtn" class="on" type="button"{toggle_disabled}>Start</button>'
         f'<span id="toggleHint" class="field-hint">{html.escape(toggle_hint)}</span></div>\n'
         '    <p id="toggleError" class="field-error" role="alert"></p>\n'
-        '    <label class="check-row" for="browserProxy"><input id="browserProxy" type="checkbox">'
-        "<span>Send browser traffic through PhoneLane too</span></label>\n"
-        '    <p class="subtitle">Needed for other ticked sites and to detect blocked sites. Unticked sites stay on Wi-Fi.</p>\n'
         '    <p id="phoneStatus" class="muted">Checking phone...</p>\n'
         '    <p id="totalMobileUsage" class="muted">Nothing turned on yet</p>\n'
         "  </section>\n"
+        "  </div>\n"
+        '  <section id="browserCard" class="card">\n'
+        '    <label class="check-row" for="browserProxy"><input id="browserProxy" type="checkbox">'
+        "<span>Send browser traffic through PhoneLane too</span></label>\n"
+        '    <p class="subtitle">Applies when Private DNS or Mobile data is on. Needed for other sites and to detect blocked sites.</p>\n'
+        '  </section>\n'
         f"{middle_cards}"
         f"{secondary_cards}"
         "  </main>\n"
         '  <footer class="page-footer muted">Made by PKA Studios. <a href="https://github.com/sponsors/Pulkit-123" target="_blank" rel="noopener">Donate</a></footer>\n'
         f"<script>\nconst CSRF = {csrf_token!r};\nconst STOPPED_MESSAGE = {stopped_js};\n"
-        f"{THEME_BIND_SCRIPT}\n{script}\n{REPORT_SCRIPT_BODY}\n{UPDATE_SCRIPT}\n</script>\n"
+        f"{THEME_BIND_SCRIPT}\n{DNS_SCRIPT_BODY}\n{script}\n{REPORT_SCRIPT_BODY}\n{UPDATE_SCRIPT}\n</script>\n"
         "</body>\n</html>\n"
     )

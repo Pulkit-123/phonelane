@@ -15,15 +15,15 @@ from pathlib import Path
 from unittest import mock
 
 from phone_client import compute_pair_hmac, open_pinned_tls_socket, probe_phone_unauth
-from phonelane_test_helpers import PhoneLaneTestCase
-from relay import RelayServer, RelayTarget
-from state_store import save_json_dict
-
 from phonelane import (
     PhoneLaneServer,
     stop_existing_instance,
     write_pid_file,
 )
+from phonelane_test_helpers import PhoneLaneTestCase
+from state_store import save_json_dict
+
+from relay import RelayServer, RelayTarget
 
 
 def _ok_status(_ip: str, _port: int, _token: str) -> dict[str, object]:

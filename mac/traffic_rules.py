@@ -75,6 +75,7 @@ class RouteDecision:
     use_phone: bool
     track_host: str
     reason: str
+    limit_reached: bool = False
 
 
 @dataclass(frozen=True)
@@ -203,7 +204,7 @@ def find_matching_custom_host(
 def validate_timings(restore_delay_s: Any, reset_time_min: Any) -> tuple[int, int]:
     """Validate restore delay (seconds) and reset time (minutes)."""
     if isinstance(restore_delay_s, bool) or isinstance(reset_time_min, bool):
-        raise ValueError("Restore delay and reset time must be whole numbers.")
+        raise ValueError("Restore delay and reset time must be whole numbers.")  # noqa: TRY004  # ValueError is what the page reports as a bad request
     try:
         delay = int(restore_delay_s)
         reset_min = int(reset_time_min)
@@ -237,7 +238,7 @@ def parse_limit_bytes(mb_val: Any = None, bytes_val: Any = None) -> int:
     if mb_val is None or str(mb_val).strip() == "":
         return 0
     if isinstance(mb_val, bool):
-        raise ValueError("Limit (MB) must be a number.")
+        raise ValueError("Limit (MB) must be a number.")  # noqa: TRY004  # ValueError is what the page reports as a bad request
     try:
         mb = float(mb_val)
     except (ValueError, TypeError) as exc:
@@ -305,12 +306,13 @@ def _decide_claude_route(claude_key: str, state: RoutingState) -> RouteDecision:
         return RouteDecision(use_phone=False, track_host=claude_key, reason="unticked")
     if not (state.active and state.phone_ready):
         return RouteDecision(use_phone=False, track_host=claude_key, reason="inactive")
-    if state.campus_ok_map.get(claude_key, False):
-        return RouteDecision(use_phone=False, track_host=claude_key, reason="campus_back")
-    if is_site_limit_reached(claude_key, state.site_limits, state.site_bytes_today) or is_group_limit_reached(
+    limit_hit = is_site_limit_reached(claude_key, state.site_limits, state.site_bytes_today) or is_group_limit_reached(
         "claude", state.group_limits, state.group_bytes_today
-    ):
-        return RouteDecision(use_phone=False, track_host=claude_key, reason="site_limit")
+    )
+    if state.campus_ok_map.get(claude_key, False):
+        return RouteDecision(use_phone=False, track_host=claude_key, reason="campus_back", limit_reached=limit_hit)
+    if limit_hit:
+        return RouteDecision(use_phone=False, track_host=claude_key, reason="site_limit", limit_reached=True)
     return RouteDecision(use_phone=True, track_host=claude_key, reason="claude")
 
 
@@ -320,15 +322,16 @@ def _decide_custom_route(entry: dict[str, Any], state: RoutingState) -> RouteDec
         return RouteDecision(use_phone=False, track_host=rule_host, reason="unticked")
     if not (state.active and state.phone_ready):
         return RouteDecision(use_phone=False, track_host=rule_host, reason="inactive")
-    if state.campus_ok_map.get(rule_host, False):
-        return RouteDecision(use_phone=False, track_host=rule_host, reason="campus_back")
     group = host_group_name(rule_host)
-    if (
+    limit_hit = (
         is_daily_limit_reached(state.daily_limit_bytes, state.total_bytes_today)
         or is_site_limit_reached(rule_host, state.site_limits, state.site_bytes_today)
         or is_group_limit_reached(group, state.group_limits, state.group_bytes_today)
-    ):
-        return RouteDecision(use_phone=False, track_host=rule_host, reason="limit_reached")
+    )
+    if state.campus_ok_map.get(rule_host, False):
+        return RouteDecision(use_phone=False, track_host=rule_host, reason="campus_back", limit_reached=limit_hit)
+    if limit_hit:
+        return RouteDecision(use_phone=False, track_host=rule_host, reason="limit_reached", limit_reached=True)
     return RouteDecision(use_phone=True, track_host=rule_host, reason="custom")
 
 

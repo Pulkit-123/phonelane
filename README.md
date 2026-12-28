@@ -116,6 +116,7 @@ Leave the terminal window open. A control page opens in your browser.
 | Feature | What it does |
 |---|---|
 | Site list | Claude hosts are ticked from the start. Paste any address to add it. Untick to send it over Wi-Fi again. |
+| Private DNS per site | Works with no phone paired. Save providers in **DNS providers** (Cloudflare, Google and Quad9 are built in), pick one per site row, and run **Test** to check if the site connects over this network. |
 | Blocked-site detection | With browser routing on, sites that keep failing are listed **unticked**, so they use no mobile data until you approve them. |
 | Grouping | Related hosts (`poki.com`, `poki-cdn.com`) share one tick, total and limit. |
 | Data limits | A daily total and a per-site limit, in MB. Claude hosts are exempt unless you give them their own limit. |

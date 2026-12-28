@@ -27,9 +27,9 @@ import phone_client
 import platform_support
 import updater
 from controller import DEFAULT_PORT, PhoneLaneController
+from dns_store import dispatch_dns_post
 from pacing import PollPacer
 from phone_client import compute_pair_hmac
-from relay import DEFAULT_RELAY_PORT, RelayServer
 from request_fields import (
     BodyTooLargeError,
     opt_limit,
@@ -44,10 +44,10 @@ from state_store import (
     wait_for_pid_exit,
     write_pid_file,
 )
-from state_store import (
-    read_pid_info as _read_pid_info,
-)
+from state_store import read_pid_info as _read_pid_info
 from templates import render_control_page, render_pair_page
+
+from relay import DEFAULT_RELAY_PORT, RelayServer
 
 LOCAL_CLIENTS = {"127.0.0.1", "::1"}
 _HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
@@ -304,11 +304,13 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
 
     def _dispatch_local_post(self, ctrl: PhoneLaneController, path: str, body: dict[str, Any]) -> dict[str, Any] | None:
+        if path.startswith("/api/dns/"):
+            return dispatch_dns_post(ctrl, path, body)
         if path in ("/api/report/preview", "/api/report/send"):
             return self._handle_report_post(ctrl, path, body)
         if path == "/api/on":
-            ctrl.turn_on(bool(body.get("browser_proxy", False)))
-            return {"ok": True}
+            changed = ctrl.turn_on(bool(body.get("browser_proxy", False)))
+            return {"ok": True, "settings_changed": changed}
         if path == "/api/off":
             ctrl.turn_off()
             return {"ok": True}
@@ -341,13 +343,13 @@ class PhoneLaneHandler(BaseHTTPRequestHandler):
             ctrl.traffic.toggle_host(req_str(body, "host"), bool(body.get("enabled", True)))
             return {"ok": True}
         if path == "/api/hosts/remove":
-            ctrl.traffic.remove_host(req_str(body, "host"))
+            ctrl.remove_host_with_dns(req_str(body, "host"))
             return {"ok": True}
         if path == "/api/groups/toggle":
             ctrl.traffic.toggle_group(req_str(body, "group"), bool(body.get("enabled", True)))
             return {"ok": True}
         if path == "/api/groups/remove":
-            ctrl.traffic.remove_group(req_str(body, "group"))
+            ctrl.remove_group_with_dns(req_str(body, "group"))
             return {"ok": True}
         if path == "/api/limits":
             return self._handle_limits_post(ctrl, body)
@@ -479,7 +481,8 @@ def main() -> None:
         stop_event.set()
         relay_server.shutdown()
         relay_server.server_close()
-        restored = ctrl.should_quit or ctrl.shutdown_restore()
+        # Also after Quit: a switch may have been started while the server was closing.
+        restored = ctrl.shutdown_restore()
         server.server_close()
         remove_pid_file(ctrl.state_dir)
         if restored:

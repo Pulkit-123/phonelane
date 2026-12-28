@@ -1,0 +1,18 @@
+repository: https://github.com/Pulkit-123/phonelane
+release_source: https://github.com/Pulkit-123/phonelane
+match: 'phonelane.*\.apk$'
+
+name: PhoneLane
+summary: Per-app Private DNS (DoH/DoT) and mobile-data fallback for restricted Wi-Fi
+license: MIT
+website: https://github.com/Pulkit-123/phonelane
+tags: [networking, privacy, dns, utility]
+
+icon: ./fastlane/metadata/android/en-US/images/icon.png
+images:
+  - ./fastlane/metadata/android/en-US/images/phoneScreenshots/1.png
+  - ./fastlane/metadata/android/en-US/images/phoneScreenshots/2.png
+  - ./fastlane/metadata/android/en-US/images/phoneScreenshots/3.png
+  - ./fastlane/metadata/android/en-US/images/phoneScreenshots/4.png
+release_notes: ./fastlane/metadata/android/en-US/changelogs/8.txt
+metadata_sources: [fastlane, github]

@@ -1,5 +1,5 @@
 Per-app and per-site Private DNS (DoH and DoT) with Cloudflare, Google, and Quad9 built in.
 - Pick a Private DNS provider per app on Android (with TTL zeroing when apps differ) and per site on the laptop.
-- Network health check: detects blocked port 853, DoH issues, and TLS interception.
+- Network health check: tests port 853, DoH and TLS on the current network.
 - Live connection inspector and shareable JSON presets (no secrets or device details).
 - Note: 1.4.0 switches to a dedicated release signing key; uninstall 1.3.2 or earlier once before installing.

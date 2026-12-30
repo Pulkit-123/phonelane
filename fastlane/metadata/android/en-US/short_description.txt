@@ -1,1 +1,1 @@
-Per-app Private DNS (DoH/DoT) and mobile-data fallback for restricted Wi-Fi
+Per-app Private DNS (DoH/DoT) and mobile-data fallback; the rest on Wi-Fi

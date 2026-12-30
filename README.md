@@ -2,7 +2,7 @@
 
 Control which network channel and Private DNS each app or website uses.
 
-Restricted Wi-Fi networks often block or intercept specific sites (for example, `api.anthropic.com` failing certificate checks on campus Wi-Fi) or restrict DNS lookups. A full hotspot or VPN moves *all* your traffic. PhoneLane lets you choose the exact route per app or website—normal Wi-Fi, Private DNS (DoH or DoT), or your Android phone's mobile data.
+A phone hotspot or a VPN moves *all* your traffic. PhoneLane lets you choose the route per app or website: normal Wi-Fi, encrypted Private DNS (DoH or DoT), or your Android phone's mobile data. What you don't choose stays on Wi-Fi, which saves mobile data.
 
 - **Laptop:** a Python script (macOS or Windows, standard library only) with a control page in your browser.
 - **Phone:** a small Android app (Android 10+) that relays the chosen connections over mobile data.
@@ -25,11 +25,11 @@ flowchart LR
     end
 
     ROUTER(("Wi-Fi<br/>network"))
-    BLOCKED["Chosen sites<br/>e.g. api.anthropic.com"]
+    CHOSEN["Chosen sites<br/>e.g. api.anthropic.com"]
     OTHER["Everything else"]
 
     RELAY -- "chosen sites: TLS over local Wi-Fi" --> PROXY
-    PROXY -- "mobile data" --> BLOCKED
+    PROXY -- "mobile data" --> CHOSEN
     RELAY -- "other sites: direct" --> ROUTER
     ROUTER --> OTHER
 ```
@@ -68,7 +68,7 @@ flowchart TD
     C -- "no" --> E["Through the phone, on mobile data"]
 ```
 
-PhoneLane also checks whether a phone-routed site works on Wi-Fi again. When the block lifts, it moves back to Wi-Fi by itself.
+To save mobile data, PhoneLane also checks whether a phone-routed site connects over Wi-Fi, and moves it back to Wi-Fi by itself when it does.
 
 ## Install
 
@@ -85,7 +85,7 @@ Download `PhoneLane-Mac.zip` or `PhoneLane-Windows.zip` from [Releases](../../re
 
 ### 2. Start it
 
-- **macOS:** right-click `PhoneLane.command` and choose **Open**. If macOS still blocks it, go to *System Settings > Privacy & Security* and click **Open Anyway**.
+- **macOS:** right-click `PhoneLane.command` and choose **Open**. If macOS still will not open it, go to *System Settings > Privacy & Security* and click **Open Anyway**.
 - **Windows:** right-click the zip, choose **Extract All**, then double-click `PhoneLane.bat`. If Windows warns, click **More info > Run anyway**, and allow it on private networks when the firewall asks.
 
 Leave the terminal window open. A control page opens in your browser.
@@ -117,12 +117,12 @@ Leave the terminal window open. A control page opens in your browser.
 |---|---|
 | Site list | Claude hosts are ticked from the start. Paste any address to add it. Untick to send it over Wi-Fi again. |
 | Private DNS per site | Works with no phone paired. Save providers in **DNS providers** (Cloudflare, Google and Quad9 are built in), pick one per site row, and run **Test** to check if the site connects over this network. |
-| Blocked-site detection | With browser routing on, sites that keep failing are listed **unticked**, so they use no mobile data until you approve them. |
+| Suggested sites | With browser routing on, sites that keep failing to connect are listed **unticked**, so they use no mobile data until you approve them. |
 | Grouping | Related hosts (`poki.com`, `poki-cdn.com`) share one tick, total and limit. |
 | Data limits | A daily total and a per-site limit, in MB. Claude hosts are exempt unless you give them their own limit. |
 | Network health & inspector | Check whether plain DNS, DoT (`:853`), DoH, and TLS work on this network, and inspect recent routing decisions with one-tap **Use phone**. |
 | Shareable presets | Export or import saved providers and site rules as JSON (no pairing keys or device details). |
-| Logs | What was blocked, and what PhoneLane did. |
+| Logs | Sites that did not connect, and what PhoneLane did. |
 
 ### Phone app screens
 
@@ -196,11 +196,11 @@ A small watchdog process restores these if the script is killed. After a power c
 ## Phone routing limits
 
 - Android allows only one active VPN at a time, so PhoneLane's phone routing cannot run alongside another VPN app.
-- Private DNS supports DNS-over-HTTPS (`https://...`, port 443) and DNS-over-TLS (bare hostname, port 853). If a network blocks the chosen provider on both Wi-Fi and mobile data, lookups fail with `SERVFAIL` (never silently falling back to plain DNS). If Android's own Private DNS is set to a hostname, per-app choices may not apply.
+- Private DNS supports DNS-over-HTTPS (`https://...`, port 443) and DNS-over-TLS (bare hostname, port 853). If the chosen provider cannot be reached over either Wi-Fi or mobile data, lookups fail with `SERVFAIL` (never silently falling back to plain DNS). If Android's own Private DNS is set to a hostname, per-app choices may not apply.
 - When apps in the tunnel do not all share the same DNS choice, PhoneLane sets answer TTLs to 0 so Android does not reuse one app's cached answer for another.
 - IPv6 is not routed by the local VPN.
 - For apps with mobile-data fallback on, PhoneLane makes test TLS connections (no app data) to sites those apps open, over Wi-Fi and, if that fails, over mobile data.
-- HTTPS block pages served with a valid certificate cannot be detected.
+- A substitute page sent with a valid HTTPS certificate cannot be told apart from the real site, so mobile-data fallback does not start for it.
 
 ## Troubleshooting
 
@@ -208,7 +208,7 @@ A small watchdog process restores these if the script is killed. After a power c
 |---|---|
 | `502 Cellular network unavailable` | Turn mobile data on. |
 | Phone not reachable | Same network? If it isolates devices, use the phone's hotspot. Is the app started? |
-| Claude Code says "Couldn't connect through your proxy (ERR_PROXY_TUNNEL)" | On a Mac, PhoneLane also shows a notification. Open the PhoneLane page. If it says the phone is not reachable and this Wi-Fi blocks the site, fix the phone connection. |
+| Claude Code says "Couldn't connect through your proxy (ERR_PROXY_TUNNEL)" | On a Mac, PhoneLane also shows a notification. Open the PhoneLane page. If it says the phone is not reachable, check that the app is started and both are on the same network. |
 | Claude stopped after a break | The phone switched itself off. Tap **Start**. |
 | Port already in use | Close whatever uses `8766` or `8767`, or set `PHONELANE_PORT` / `PHONELANE_RELAY_PORT`. |
 

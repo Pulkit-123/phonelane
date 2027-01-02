@@ -2,7 +2,9 @@
 
 Control which network channel and Private DNS each app or website uses.
 
-A phone hotspot or a VPN moves *all* your traffic. PhoneLane lets you choose the route per app or website: normal Wi-Fi, encrypted Private DNS (DoH or DoT), or your Android phone's mobile data. What you don't choose stays on Wi-Fi, which saves mobile data.
+Standard network routing behaves like a traffic cop who knows only one rule: send every car down the same road. When a single work app stalls on flaky Wi-Fi and needs a steadier connection, your normal option is flipping the entire laptop onto a mobile hotspot. That is a blunt instrument. Suddenly system updates, video calls, and cloud backups pile onto your limited phone data just to keep one critical service running.
+
+PhoneLane splits that road by host name on laptops and by app on Android. Selected traffic rides mobile data or encrypted Private DNS (DoH or DoT), while regular downloads and browsing stay on Wi-Fi. When a laptop host recovers on Wi-Fi, the relay moves it back automatically.
 
 - **Laptop:** a Python script (macOS or Windows, standard library only) with a control page in your browser.
 - **Phone:** a small Android app (Android 10+) that relays the chosen connections over mobile data.
@@ -201,6 +203,7 @@ A small watchdog process restores these if the script is killed. After a power c
 - IPv6 is not routed by the local VPN.
 - For apps with mobile-data fallback on, PhoneLane makes test TLS connections (no app data) to sites those apps open, over Wi-Fi and, if that fails, over mobile data.
 - A substitute page sent with a valid HTTPS certificate cannot be told apart from the real site, so mobile-data fallback does not start for it.
+- While the code is open and the design stays narrow, PhoneLane has not had an independent security audit.
 
 ## Troubleshooting
 

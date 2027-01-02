@@ -203,7 +203,6 @@ A small watchdog process restores these if the script is killed. After a power c
 - IPv6 is not routed by the local VPN.
 - For apps with mobile-data fallback on, PhoneLane makes test TLS connections (no app data) to sites those apps open, over Wi-Fi and, if that fails, over mobile data.
 - A substitute page sent with a valid HTTPS certificate cannot be told apart from the real site, so mobile-data fallback does not start for it.
-- While the code is open and the design stays narrow, PhoneLane has not had an independent security audit.
 
 ## Troubleshooting
 
